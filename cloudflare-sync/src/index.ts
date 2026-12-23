@@ -1,8 +1,15 @@
 export interface Env {
   DB: D1Database;
-  API_TOKEN: string;
+  /** Single-user mode token (maps to user_id = "default", or X-User-Id header if provided). */
+  API_TOKEN?: string;
+  /** Multi-user mode JSON map: {"secret-token-1":"omid","secret-token-2":"wife"} */
+  USER_TOKENS?: string;
+  /** Optional Telegram bot token */
   TELEGRAM_BOT_TOKEN?: string;
+  /** Optional single allowed Telegram chat ID (maps to DEFAULT_TELEGRAM_USER or "default") */
   ALLOWED_CHAT_ID?: string;
+  /** Optional multi-user Telegram map: {"123456789":"omid","987654321":"wife"} */
+  TELEGRAM_CHAT_USERS?: string;
 }
 
 interface SyncCategory {
@@ -40,7 +47,7 @@ interface SyncSubtask {
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-User-Id",
 };
 
 function jsonResponse(data: unknown, status = 200): Response {
@@ -50,10 +57,54 @@ function jsonResponse(data: unknown, status = 200): Response {
   });
 }
 
-function isAuthorized(req: Request, env: Env): boolean {
-  if (!env.API_TOKEN) return false;
+function sanitizeUserId(raw: string | null | undefined): string {
+  const cleaned = (raw || "").trim().toLowerCase().replace(/[^a-z0-9_-]/g, "");
+  return cleaned.slice(0, 64) || "default";
+}
+
+function resolveUserId(req: Request, env: Env): string | null {
   const auth = req.headers.get("Authorization") || "";
-  return auth === `Bearer ${env.API_TOKEN}`;
+  if (!auth.startsWith("Bearer ")) return null;
+  const token = auth.slice(7).trim();
+  if (!token) return null;
+
+  // 1) Multi-user token map (recommended: each user gets their own isolated token)
+  if (env.USER_TOKENS) {
+    try {
+      const map = JSON.parse(env.USER_TOKENS) as Record<string, string>;
+      if (Object.prototype.hasOwnProperty.call(map, token)) {
+        return sanitizeUserId(map[token]);
+      }
+    } catch {
+      // Ignore malformed USER_TOKENS JSON and fall through to API_TOKEN check
+    }
+  }
+
+  // 2) Single-token mode (maps to "default", or X-User-Id header for trusted shared-token setups)
+  if (env.API_TOKEN && token === env.API_TOKEN) {
+    const headerUser = req.headers.get("X-User-Id");
+    return sanitizeUserId(headerUser || "default");
+  }
+
+  return null;
+}
+
+function resolveTelegramUserId(chatId: number, env: Env): string | null {
+  const chatKey = String(chatId);
+  if (env.TELEGRAM_CHAT_USERS) {
+    try {
+      const map = JSON.parse(env.TELEGRAM_CHAT_USERS) as Record<string, string>;
+      if (Object.prototype.hasOwnProperty.call(map, chatKey)) {
+        return sanitizeUserId(map[chatKey]);
+      }
+    } catch {
+      // ignore malformed JSON
+    }
+  }
+  if (env.ALLOWED_CHAT_ID && chatKey === String(env.ALLOWED_CHAT_ID)) {
+    return "default";
+  }
+  return null;
 }
 
 export default {
@@ -66,7 +117,7 @@ export default {
     const path = url.pathname;
 
     if (path === "/health") {
-      return jsonResponse({ ok: true, service: "mytasks-sync", now: Date.now() });
+      return jsonResponse({ ok: true, service: "mytasks-sync", multiUser: true, now: Date.now() });
     }
 
     if (path === "/manifest.webmanifest") {
@@ -89,28 +140,40 @@ export default {
       });
     }
 
-    // Optional Telegram Webhook (active only when TELEGRAM_BOT_TOKEN & ALLOWED_CHAT_ID are configured)
+    // Optional Telegram Webhook
     if (path === "/telegram/webhook" && req.method === "POST") {
-      if (!env.TELEGRAM_BOT_TOKEN || !env.ALLOWED_CHAT_ID) {
+      if (!env.TELEGRAM_BOT_TOKEN || (!env.ALLOWED_CHAT_ID && !env.TELEGRAM_CHAT_USERS)) {
         return jsonResponse({ ok: false, error: "Telegram webhook not configured" }, 404);
       }
       return handleTelegramWebhook(req, env);
     }
 
     if (path.startsWith("/api/")) {
-      if (!isAuthorized(req, env)) {
+      const userId = resolveUserId(req, env);
+      if (!userId) {
         return jsonResponse({ ok: false, error: "Unauthorized" }, 401);
+      }
+
+      if (path === "/api/me" && req.method === "GET") {
+        return jsonResponse({ ok: true, userId });
       }
 
       if (path === "/api/sync" && req.method === "GET") {
         const since = Number(url.searchParams.get("since") || "0") || 0;
         const [cats, tasks, subs] = await Promise.all([
-          env.DB.prepare("SELECT * FROM categories WHERE updated_at > ? ORDER BY order_index ASC").bind(since).all(),
-          env.DB.prepare("SELECT * FROM tasks WHERE updated_at > ? ORDER BY created_at ASC").bind(since).all(),
-          env.DB.prepare("SELECT * FROM subtasks WHERE updated_at > ?").bind(since).all(),
+          env.DB.prepare("SELECT * FROM categories WHERE user_id = ? AND updated_at > ? ORDER BY order_index ASC")
+            .bind(userId, since)
+            .all(),
+          env.DB.prepare("SELECT * FROM tasks WHERE user_id = ? AND updated_at > ? ORDER BY created_at ASC")
+            .bind(userId, since)
+            .all(),
+          env.DB.prepare("SELECT * FROM subtasks WHERE user_id = ? AND updated_at > ?")
+            .bind(userId, since)
+            .all(),
         ]);
 
         return jsonResponse({
+          userId,
           serverTime: Date.now(),
           categories: (cats.results || []).map(rowToCategory),
           tasks: (tasks.results || []).map(rowToTask),
@@ -130,9 +193,9 @@ export default {
         for (const c of body.categories || []) {
           statements.push(
             env.DB.prepare(
-              `INSERT INTO categories (sync_id, name, color_hex, is_default, order_index, updated_at, deleted_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?)
-               ON CONFLICT(sync_id) DO UPDATE SET
+              `INSERT INTO categories (user_id, sync_id, name, color_hex, is_default, order_index, updated_at, deleted_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(user_id, sync_id) DO UPDATE SET
                  name = excluded.name,
                  color_hex = excluded.color_hex,
                  is_default = excluded.is_default,
@@ -140,16 +203,16 @@ export default {
                  updated_at = excluded.updated_at,
                  deleted_at = excluded.deleted_at
                WHERE excluded.updated_at >= categories.updated_at`
-            ).bind(c.syncId, c.name, c.colorHex, c.isDefault ? 1 : 0, c.orderIndex || 0, c.updatedAt, c.deletedAt ?? null)
+            ).bind(userId, c.syncId, c.name, c.colorHex, c.isDefault ? 1 : 0, c.orderIndex || 0, c.updatedAt, c.deletedAt ?? null)
           );
         }
 
         for (const t of body.tasks || []) {
           statements.push(
             env.DB.prepare(
-              `INSERT INTO tasks (sync_id, title, description, category_sync_id, is_completed, reminder_time, repeat_type, created_at, updated_at, deleted_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-               ON CONFLICT(sync_id) DO UPDATE SET
+              `INSERT INTO tasks (user_id, sync_id, title, description, category_sync_id, is_completed, reminder_time, repeat_type, created_at, updated_at, deleted_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(user_id, sync_id) DO UPDATE SET
                  title = excluded.title,
                  description = excluded.description,
                  category_sync_id = excluded.category_sync_id,
@@ -161,6 +224,7 @@ export default {
                  deleted_at = excluded.deleted_at
                WHERE excluded.updated_at >= tasks.updated_at`
             ).bind(
+              userId,
               t.syncId,
               t.title,
               t.description || "",
@@ -178,16 +242,16 @@ export default {
         for (const s of body.subtasks || []) {
           statements.push(
             env.DB.prepare(
-              `INSERT INTO subtasks (sync_id, task_sync_id, title, is_completed, updated_at, deleted_at)
-               VALUES (?, ?, ?, ?, ?, ?)
-               ON CONFLICT(sync_id) DO UPDATE SET
+              `INSERT INTO subtasks (user_id, sync_id, task_sync_id, title, is_completed, updated_at, deleted_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(user_id, sync_id) DO UPDATE SET
                  task_sync_id = excluded.task_sync_id,
                  title = excluded.title,
                  is_completed = excluded.is_completed,
                  updated_at = excluded.updated_at,
                  deleted_at = excluded.deleted_at
                WHERE excluded.updated_at >= subtasks.updated_at`
-            ).bind(s.syncId, s.taskSyncId, s.title, s.isCompleted ? 1 : 0, s.updatedAt, s.deletedAt ?? null)
+            ).bind(userId, s.syncId, s.taskSyncId, s.title, s.isCompleted ? 1 : 0, s.updatedAt, s.deletedAt ?? null)
           );
         }
 
@@ -195,7 +259,7 @@ export default {
           await env.DB.batch(statements);
         }
 
-        return jsonResponse({ ok: true, serverTime: Date.now(), applied: statements.length });
+        return jsonResponse({ ok: true, userId, serverTime: Date.now(), applied: statements.length });
       }
 
       if (path === "/api/tasks" && req.method === "POST") {
@@ -213,13 +277,13 @@ export default {
         const syncId = crypto.randomUUID();
         const categorySyncId = body.categorySyncId || "uncategorized";
         await env.DB.prepare(
-          `INSERT INTO tasks (sync_id, title, description, category_sync_id, is_completed, reminder_time, repeat_type, created_at, updated_at, deleted_at)
-           VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, NULL)`
+          `INSERT INTO tasks (user_id, sync_id, title, description, category_sync_id, is_completed, reminder_time, repeat_type, created_at, updated_at, deleted_at)
+           VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, NULL)`
         )
-          .bind(syncId, body.title.trim(), (body.description || "").trim(), categorySyncId, body.reminderTime ?? null, body.repeatType ?? null, now, now)
+          .bind(userId, syncId, body.title.trim(), (body.description || "").trim(), categorySyncId, body.reminderTime ?? null, body.repeatType ?? null, now, now)
           .run();
 
-        return jsonResponse({ ok: true, syncId, createdAt: now, updatedAt: now }, 201);
+        return jsonResponse({ ok: true, userId, syncId, createdAt: now, updatedAt: now }, 201);
       }
     }
 
@@ -271,10 +335,10 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
   };
   const chatId = update.message?.chat?.id;
   const text = (update.message?.text || "").trim();
+  if (!chatId || !text) return jsonResponse({ ok: true });
 
-  if (!chatId || String(chatId) !== String(env.ALLOWED_CHAT_ID) || !text) {
-    return jsonResponse({ ok: true });
-  }
+  const userId = resolveTelegramUserId(chatId, env);
+  if (!userId) return jsonResponse({ ok: true });
 
   const sendReply = async (msg: string) => {
     await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
@@ -286,8 +350,10 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
 
   if (text === "/list") {
     const res = await env.DB.prepare(
-      "SELECT title FROM tasks WHERE is_completed = 0 AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 20"
-    ).all();
+      "SELECT title FROM tasks WHERE user_id = ? AND is_completed = 0 AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 20"
+    )
+      .bind(userId)
+      .all();
     const lines = (res.results || []).map((r, i) => `${i + 1}. ${String(r.title)}`);
     await sendReply(lines.length ? lines.join("\n") : "کار فعالی وجود ندارد.");
     return jsonResponse({ ok: true });
@@ -296,13 +362,13 @@ async function handleTelegramWebhook(req: Request, env: Env): Promise<Response> 
   const now = Date.now();
   const syncId = crypto.randomUUID();
   await env.DB.prepare(
-    `INSERT INTO tasks (sync_id, title, description, category_sync_id, is_completed, reminder_time, repeat_type, created_at, updated_at, deleted_at)
-     VALUES (?, ?, '', 'uncategorized', 0, NULL, NULL, ?, ?, NULL)`
+    `INSERT INTO tasks (user_id, sync_id, title, description, category_sync_id, is_completed, reminder_time, repeat_type, created_at, updated_at, deleted_at)
+     VALUES (?, ?, ?, '', 'uncategorized', 0, NULL, NULL, ?, ?, NULL)`
   )
-    .bind(syncId, text, now, now)
+    .bind(userId, syncId, text, now, now)
     .run();
 
-  await sendReply(`✅ ثبت شد:\n${text}`);
+  await sendReply(`✅ ثبت شد (${userId}):\n${text}`);
   return jsonResponse({ ok: true });
 }
 
@@ -331,13 +397,17 @@ const WEB_UI_HTML = `<!doctype html>
     .dot { width:10px; height:10px; border-radius:50%; flex-shrink:0; }
     .grow { flex:1; }
     .muted { color:var(--muted); font-size:12px; }
+    .badge { font-size:11px; padding:2px 8px; border-radius:999px; background:rgba(99,102,241,.2); color:#c7d2fe; }
     .hidden { display:none; }
   </style>
 </head>
 <body>
   <div class="wrap">
     <header>
-      <h1>کارهای من</h1>
+      <div class="row">
+        <h1>کارهای من</h1>
+        <span class="badge hidden" id="userBadge"></span>
+      </div>
       <div class="row">
         <button class="ghost" id="refreshBtn">همگام‌سازی</button>
         <button class="ghost" id="logoutBtn">توکن</button>
@@ -345,9 +415,9 @@ const WEB_UI_HTML = `<!doctype html>
     </header>
 
     <div class="card" id="authCard">
-      <div style="margin-bottom:8px;font-weight:700">ورود با Access Token</div>
+      <div style="margin-bottom:8px;font-weight:700">ورود با Access Token اختصاصی</div>
       <div class="row">
-        <input id="tokenInput" type="password" class="grow" placeholder="توکن Worker را وارد کنید..." />
+        <input id="tokenInput" type="password" class="grow" placeholder="توکن اختصاصی خود را وارد کنید..." />
         <button id="saveTokenBtn">ذخیره</button>
       </div>
     </div>
@@ -368,7 +438,7 @@ const WEB_UI_HTML = `<!doctype html>
   </div>
 <script>
 const LS_KEY = "mytasks_sync_token";
-let state = { categories: [], tasks: [], subtasks: [] };
+let state = { userId: "", categories: [], tasks: [], subtasks: [] };
 const $ = (id) => document.getElementById(id);
 
 function getToken() { return localStorage.getItem(LS_KEY) || ""; }
@@ -379,16 +449,19 @@ async function api(path, opts = {}) {
     ...opts,
     headers: { "Content-Type": "application/json", Authorization: "Bearer " + getToken(), ...(opts.headers || {}) }
   });
-  if (res.status === 401) { $("authCard").classList.remove("hidden"); $("appArea").classList.add("hidden"); throw new Error("Unauthorized"); }
+  if (res.status === 401) { $("authCard").classList.remove("hidden"); $("appArea").classList.add("hidden"); $("userBadge").classList.add("hidden"); throw new Error("Unauthorized"); }
   return res.json();
 }
 
 async function loadAll() {
   setStatus("در حال بارگذاری...");
   const data = await api("/api/sync?since=0");
+  state.userId = data.userId || "default";
   state.categories = (data.categories || []).filter(c => !c.deletedAt);
   state.tasks = (data.tasks || []).filter(t => !t.deletedAt);
   state.subtasks = (data.subtasks || []).filter(s => !s.deletedAt);
+  $("userBadge").textContent = state.userId;
+  $("userBadge").classList.remove("hidden");
   render();
   setStatus("بروز • " + state.tasks.filter(t => !t.isCompleted).length + " کار باز");
 }
