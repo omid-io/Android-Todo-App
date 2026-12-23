@@ -4,6 +4,31 @@ All notable changes to the **My Tasks** project will be documented in this file.
 
 ---
 
+## [1.1.0] — 2026-12-24
+### Added
+- **Independent Responsive Home Screen Widgets (`Jetpack Glance 1.1.1`):**
+  - Configurable **Category Tasks Widget** (All Tasks or any chosen category) with responsive layouts, direct task check-off, and quick `+` button opening Add Task directly in that category.
+  - Configurable **Task Checklist Widget** for a single task and its subtasks with progress percentage and direct subtask toggle.
+  - Automatic widget refresh after every task, subtask, or category change.
+- **Self-Hosted Cloudflare Sync Package (`cloudflare-sync/` — BYOS):**
+  - Lightweight Cloudflare Worker + D1 schema + built-in Glassmorphism Web UI (PWA) + optional Telegram webhook + automated PowerShell setup script (`setup.ps1`) and Windows task sender (`send-task.ps1`).
+- **Optional Cloud Sync in Android App:**
+  - `CloudSyncManager` with token-based two-way sync and optional `Cloud Sync` card in Settings (zero database schema breakage).
+- **Subtask Cleanup:** Inline trash delete button for completed subtasks directly on the main screen.
+
+### Fixed
+- Wired bundled `Vazirmatn` font weights (`regular`, `medium`, `bold`) in `Type.kt` instead of `FontFamily.Default`.
+- Set `android:exported="false"` on internal receivers (`ReminderReceiver`, `NotificationActionReceiver`).
+- Fixed overdue recurring alarm scheduling loop in `ReminderReceiver`.
+- Switched `ReminderScheduler.cancel()` to `PendingIntent.FLAG_NO_CREATE`.
+- Prevented duplicate category names from silently replacing existing row IDs and orphaning tasks.
+- Fixed UTC timezone shift in English `DatePickerDialog` and moved day clamping into `LaunchedEffect`.
+- Fixed `"system"` language display/toggle in `SettingsBottomSheet` and localized drag-hint string in `CategoryManagerBottomSheet`.
+- Ensured `HttpURLConnection.disconnect()` runs in `finally` inside the update checker.
+- Removed unused runtime dependencies (`retrofit`, `okhttp`, `logging-interceptor`, `converter-moshi`, `ui-text-google-fonts`).
+
+---
+
 ## [1.0.6] — 2026-08-30
 ### Added
 - **Continuous Spring Drag-and-Drop Reordering:** Category reordering with continuous touch tracking on `☰`, hardware-accelerated spring animations (`Modifier.animateItem`), dynamic elevation shadows, and scaling.

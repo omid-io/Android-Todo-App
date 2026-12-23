@@ -3,6 +3,7 @@ package com.example.data
 import android.content.Context
 import com.example.util.ReminderScheduler
 import com.example.util.SoundManager
+import com.example.widget.TodoWidgetUpdater
 import kotlinx.coroutines.flow.Flow
 
 class TodoRepository(
@@ -22,8 +23,6 @@ class TodoRepository(
     }
 
     suspend fun getAllSubtasksList(): List<Subtask> {
-        val list = mutableListOf<Subtask>()
-        // We need a DAO method for all subtasks if not present
         return todoDao.getAllSubtasksList()
     }
 
@@ -32,15 +31,20 @@ class TodoRepository(
     }
 
     suspend fun insertCategory(category: Category): Long {
-        return todoDao.insertCategory(category)
+        val existing = todoDao.getCategoryByName(category.name)
+        val id = existing?.id?.toLong() ?: todoDao.insertCategory(category)
+        TodoWidgetUpdater.refreshAllAsync(context)
+        return id
     }
 
     suspend fun updateCategory(category: Category) {
         todoDao.updateCategory(category)
+        TodoWidgetUpdater.refreshAllAsync(context)
     }
 
     suspend fun updateCategories(categories: List<Category>) {
         todoDao.updateCategories(categories)
+        TodoWidgetUpdater.refreshAllAsync(context)
     }
 
     suspend fun deleteCategory(category: Category) {
@@ -48,6 +52,7 @@ class TodoRepository(
         todoDao.deleteTasksByCategoryId(category.id)
         todoDao.deleteCategory(category)
         SoundManager.playDelete()
+        TodoWidgetUpdater.refreshAllAsync(context)
     }
 
     suspend fun insertTask(task: Task, subtasksList: List<String> = emptyList()) {
@@ -64,6 +69,7 @@ class TodoRepository(
             ReminderScheduler.schedule(context, createdTask)
         }
         SoundManager.playTap()
+        TodoWidgetUpdater.refreshAllAsync(context)
     }
 
     suspend fun updateTask(task: Task) {
@@ -75,6 +81,7 @@ class TodoRepository(
         } else {
             ReminderScheduler.cancel(context, task.id)
         }
+        TodoWidgetUpdater.refreshAllAsync(context)
     }
 
     suspend fun toggleTaskCompleted(task: Task) {
@@ -90,6 +97,7 @@ class TodoRepository(
             }
             SoundManager.playTap()
         }
+        TodoWidgetUpdater.refreshAllAsync(context)
     }
 
     suspend fun deleteTask(task: Task) {
@@ -97,15 +105,18 @@ class TodoRepository(
         todoDao.deleteSubtasksByTaskId(task.id)
         ReminderScheduler.cancel(context, task.id)
         SoundManager.playDelete()
+        TodoWidgetUpdater.refreshAllAsync(context)
     }
 
     suspend fun insertSubtask(subtask: Subtask) {
         todoDao.insertSubtask(subtask)
         SoundManager.playTap()
+        TodoWidgetUpdater.refreshAllAsync(context)
     }
 
     suspend fun updateSubtask(subtask: Subtask) {
         todoDao.updateSubtask(subtask)
+        TodoWidgetUpdater.refreshAllAsync(context)
     }
 
     suspend fun toggleSubtaskCompleted(subtask: Subtask) {
@@ -117,11 +128,13 @@ class TodoRepository(
         } else {
             SoundManager.playTap()
         }
+        TodoWidgetUpdater.refreshAllAsync(context)
     }
 
     suspend fun deleteSubtask(subtask: Subtask) {
         todoDao.deleteSubtask(subtask)
         SoundManager.playDelete()
+        TodoWidgetUpdater.refreshAllAsync(context)
     }
 
     suspend fun seedDefaultCategoriesIfEmpty() {
@@ -150,13 +163,12 @@ class TodoRepository(
 
             val cats = todoDao.getCategoriesList()
             if (cats.isNotEmpty()) {
-                val catFuriId = cats.find { it.name.contains("فوری") || it.name.contains("Urgent") }?.id ?: cats[0].id
                 val catKhoneId = cats.find { it.name.contains("خانه") || it.name.contains("Household") }?.id ?: cats[0].id
                 val catKarId = cats.find { it.name.contains("کاری") || it.name.contains("Work") }?.id ?: cats[0].id
 
                 if (isPersian) {
-                    val taskId1 = todoDao.insertTask(Task(title = "برنامه‌ریزی هفته جدید", description = "تنظیم اهداف و بررسی کارهای هفته آینده", categoryId = catKarId))
-                    todoDao.insertSubtask(Subtask(taskId = taskId1.toInt(), title = "تعیین اولویت‌ها"))
+                    val taskId1 = todoDao.insertTask(Task(title = "برنامه ریزی هفته جدید", description = "تنظیم اهداف و بررسی کارهای هفته آینده", categoryId = catKarId))
+                    todoDao.insertSubtask(Subtask(taskId = taskId1.toInt(), title = "تعیین اولویت ها"))
                     todoDao.insertSubtask(Subtask(taskId = taskId1.toInt(), title = "ارسال گزارش هفتگی"))
 
                     todoDao.insertTask(Task(title = "خرید مواد غذایی", description = "شیر، نان، و میوه تازه", categoryId = catKhoneId))

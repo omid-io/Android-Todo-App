@@ -43,7 +43,7 @@ fun ShamsiDatePickerDialog(
             confirmButton = {
                 TextButton(onClick = {
                     datePickerState.selectedDateMillis?.let { millis ->
-                        val cal = java.util.Calendar.getInstance()
+                        val cal = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"))
                         cal.timeInMillis = millis
                         val jDate = JalaliCalendar.g2j(cal.get(java.util.Calendar.YEAR), cal.get(java.util.Calendar.MONTH) + 1, cal.get(java.util.Calendar.DAY_OF_MONTH))
                         onDateSelected(jDate.year, jDate.month, jDate.day)
@@ -69,8 +69,6 @@ fun ShamsiDatePickerDialog(
     var selectedDay by remember { mutableStateOf(initialDay) }
 
     val context = androidx.compose.ui.platform.LocalContext.current
-    val months = (1..12).map { it to JalaliCalendar.getPersianMonthName(context, it) }
-    val years = (1400..1420).toList()
 
     val daysInMonth = when (selectedMonth) {
         in 1..6 -> 31
@@ -83,8 +81,10 @@ fun ShamsiDatePickerDialog(
         else -> 30
     }
 
-    if (selectedDay > daysInMonth) {
-        selectedDay = daysInMonth
+    LaunchedEffect(daysInMonth) {
+        if (selectedDay > daysInMonth) {
+            selectedDay = daysInMonth
+        }
     }
 
     val layoutDirection = if (locale.language == "fa") androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr

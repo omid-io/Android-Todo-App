@@ -44,7 +44,6 @@ fun AddCategoryDialog(
         "#546E7A"  // Blue Gray
     )
 
-    val context = androidx.compose.ui.platform.LocalContext.current
     val locale = java.util.Locale.getDefault()
     val layoutDirection = if (locale.language == "fa") androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr
 

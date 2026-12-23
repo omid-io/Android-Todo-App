@@ -53,4 +53,23 @@
     <string name="download_update">Download Update</string>
     <string name="later">Later</string>
     <string name="check_update_failed">Could not connect to GitHub. Please check your internet.</string>
+    <string name="category_drag_hint">Drag the ☰ handle up or down to reorder</string>
+    <string name="widget_category_name">Category Tasks Widget</string>
+    <string name="widget_category_desc">Independent widget for all tasks or a chosen category</string>
+    <string name="widget_checklist_name">Task Checklist Widget</string>
+    <string name="widget_checklist_desc">Independent widget for a single task and its subtasks</string>
+    <string name="widget_config_category_title">Choose Category for Widget</string>
+    <string name="widget_config_task_title">Choose Task for Checklist Widget</string>
+    <string name="widget_all_tasks">All Tasks</string>
+    <string name="widget_no_tasks">No active tasks</string>
+    <string name="widget_task_not_found">Task not found or deleted</string>
+    <string name="widget_tap_to_toggle">Tap to toggle completion</string>
+    <string name="cloud_sync_title">Cloud Sync (BYOS)</string>
+    <string name="cloud_sync_desc">Optional Cloudflare Worker sync with your own token</string>
+    <string name="cloud_sync_url_label">Worker Server URL</string>
+    <string name="cloud_sync_token_label">Access Token</string>
+    <string name="cloud_sync_now">Sync Now</string>
+    <string name="cloud_sync_success">Sync completed</string>
+    <string name="cloud_sync_failed">Sync failed. Check URL, token, or internet.</string>
+    <string name="cloud_sync_not_configured">Enter Server URL and Token first.</string>
 </resources>

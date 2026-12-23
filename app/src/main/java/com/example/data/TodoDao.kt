@@ -36,6 +36,9 @@ interface TodoDao {
     @Query("SELECT * FROM categories WHERE id = :id LIMIT 1")
     suspend fun getCategoryById(id: Int): Category?
 
+    @Query("SELECT * FROM categories WHERE name = :name LIMIT 1")
+    suspend fun getCategoryByName(name: String): Category?
+
 
     // --- Task Queries ---
     @Query("SELECT * FROM tasks ORDER BY createdAt ASC")

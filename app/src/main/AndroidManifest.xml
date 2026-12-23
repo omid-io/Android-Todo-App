@@ -20,14 +20,47 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.MyApplication">
         
-        <receiver android:name=".util.ReminderReceiver" android:exported="true"/>
-        <receiver android:name=".util.NotificationActionReceiver" android:exported="true"/>
+        <receiver android:name=".util.ReminderReceiver" android:exported="false"/>
+        <receiver android:name=".util.NotificationActionReceiver" android:exported="false"/>
         <receiver android:name=".util.BootReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED"/>
                 <action android:name="android.intent.action.QUICKBOOT_POWERON"/>
             </intent-filter>
         </receiver>
+
+        <receiver
+            android:name=".widget.CategoryTodoWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_category_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/category_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.TaskChecklistWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_checklist_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/task_checklist_widget_info" />
+        </receiver>
+
+        <activity
+            android:name=".widget.WidgetConfigActivity"
+            android:exported="true"
+            android:theme="@style/Theme.MyApplication">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
 
         <activity
             android:name=".MainActivity"

@@ -52,13 +52,18 @@ class ReminderReceiver : BroadcastReceiver() {
         val interval = when (type) {
             "daily" -> 24 * 60 * 60 * 1000L
             "every_other_day" -> {
-                val days = repeatType.substringAfter(':', "2").toLongOrNull() ?: 2L
+                val days = repeatType.substringAfter(':', "2").toLongOrNull()?.coerceAtLeast(1L) ?: 2L
                 days * 24 * 60 * 60 * 1000L
             }
             "weekly" -> 7 * 24 * 60 * 60 * 1000L
             else -> return null
         }
-        return currentTime + interval
+        val now = System.currentTimeMillis()
+        var nextTime = currentTime + interval
+        while (nextTime <= now) {
+            nextTime += interval
+        }
+        return nextTime
     }
 
     private fun showNotification(context: Context, taskId: Int, taskTitle: String) {

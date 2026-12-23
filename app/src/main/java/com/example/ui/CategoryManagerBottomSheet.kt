@@ -89,7 +89,7 @@ fun CategoryManagerBottomSheet(
                         color = if (isDarkTheme) Color.White else Color(0xFF0F172A)
                     )
                     Text(
-                        text = "برای جابجایی، آیکون ☰ را گرفته و به بالا یا پایین بکشید",
+                        text = stringResource(R.string.category_drag_hint),
                         style = MaterialTheme.typography.bodySmall,
                         color = if (isDarkTheme) Color.White.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.55f)
                     )

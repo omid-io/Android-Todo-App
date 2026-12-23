@@ -34,6 +34,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
                                 val updatedTask = task.copy(isCompleted = true)
                                 dao.updateTask(updatedTask)
                                 ReminderScheduler.cancel(context, taskId)
+                                com.example.widget.TodoWidgetUpdater.refreshAll(context)
                                 SoundManager.playSuccess()
                             } else {
                                 // For recurring tasks, "Done" in notification just dismisses it

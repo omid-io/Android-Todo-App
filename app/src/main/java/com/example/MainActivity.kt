@@ -28,10 +28,22 @@ import com.example.ui.MainTodoScreen
 import com.example.ui.ReminderManagementScreen
 import com.example.ui.TodoViewModel
 import com.example.ui.theme.MyApplicationTheme
+import com.example.widget.WidgetPreferences
+import android.content.Intent
+import androidx.compose.runtime.mutableStateOf
 
 class MainActivity : ComponentActivity() {
+    private val widgetIntentState = mutableStateOf<Intent?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        widgetIntentState.value = intent
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        widgetIntentState.value = intent
         enableEdgeToEdge()
         setContent {
             val todoViewModel: TodoViewModel = viewModel()
@@ -86,10 +98,15 @@ class MainActivity : ComponentActivity() {
                         val navController = rememberNavController()
                         NavHost(navController = navController, startDestination = "main") {
                             composable("main") {
+                                val currentIntent by widgetIntentState
                                 MainTodoScreen(
                                     viewModel = todoViewModel,
                                     onNavigateToReminders = {
                                         navController.navigate("reminders")
+                                    },
+                                    launchIntent = currentIntent,
+                                    onLaunchIntentConsumed = {
+                                        widgetIntentState.value = null
                                     }
                                 )
                             }

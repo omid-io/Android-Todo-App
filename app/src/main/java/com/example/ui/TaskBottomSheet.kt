@@ -363,7 +363,7 @@ fun AddTaskSheet(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            items(categories) { category ->
+                            items(categories, key = { it.id }) { category ->
                                 val isSelected = category.id == selectedCategoryId
                                 val parsedColor = try {
                                     Color(android.graphics.Color.parseColor(category.colorHex))
@@ -631,7 +631,9 @@ fun AddTaskSheet(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                val timeMillis = JalaliCalendar.j2g(jalaliYear, jalaliMonth, jalaliDay).timeInMillis
+                                val timeMillis = remember(jalaliYear, jalaliMonth, jalaliDay) {
+                                    JalaliCalendar.j2g(jalaliYear, jalaliMonth, jalaliDay).timeInMillis
+                                }
                                 Button(
                                     onClick = { isDatePickerShown = true },
                                     shape = RoundedCornerShape(12.dp),

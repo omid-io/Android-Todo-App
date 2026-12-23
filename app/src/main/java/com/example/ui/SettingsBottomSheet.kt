@@ -88,13 +88,18 @@ fun SettingsBottomSheet(
                         color = if (isDarkTheme) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.05f)
                     )
 
+                    val effectiveLanguage = if (appLanguage == "system") {
+                        java.util.Locale.getDefault().language
+                    } else {
+                        appLanguage
+                    }
                     SettingsRow(
                         icon = Icons.Rounded.Language,
                         title = stringResource(R.string.app_language),
-                        subtitle = if (appLanguage == "fa") "فارسی" else "English",
+                        subtitle = if (effectiveLanguage == "fa") "فارسی" else "English",
                         isDarkTheme = isDarkTheme,
                         onClick = {
-                            val nextLang = if (appLanguage == "fa") "en" else "fa"
+                            val nextLang = if (effectiveLanguage == "fa") "en" else "fa"
                             viewModel.setLanguage(nextLang)
                         }
                     )
@@ -155,7 +160,69 @@ fun SettingsBottomSheet(
                 }
             }
 
-            // Card 3: Updates & Version Info
+            // Card 3: Optional Cloud Sync (BYOS Cloudflare Worker)
+            val isSyncingCloud by viewModel.isSyncingCloud.collectAsState()
+            var syncUrl by remember { mutableStateOf(com.example.util.CloudSyncManager.getServerUrl(context)) }
+            var syncToken by remember { mutableStateOf(com.example.util.CloudSyncManager.getApiToken(context)) }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .glassCard(shape = RoundedCornerShape(18.dp), isDarkTheme = isDarkTheme)
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.cloud_sync_title),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isDarkTheme) Color.White else Color(0xFF0F172A)
+                    )
+                    Text(
+                        text = stringResource(R.string.cloud_sync_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (isDarkTheme) Color.White.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.55f)
+                    )
+                    OutlinedTextField(
+                        value = syncUrl,
+                        onValueChange = { syncUrl = it },
+                        label = { Text(stringResource(R.string.cloud_sync_url_label), fontSize = 11.sp) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = syncToken,
+                        onValueChange = { syncToken = it },
+                        label = { Text(stringResource(R.string.cloud_sync_token_label), fontSize = 11.sp) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Button(
+                        onClick = { viewModel.syncWithCloud(syncUrl, syncToken) },
+                        enabled = !isSyncingCloud,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (isSyncingCloud) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = Color.White
+                            )
+                        } else {
+                            Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(stringResource(R.string.cloud_sync_now), fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+
+            // Card 4: Updates & Version Info
             val updateResult by viewModel.updateCheckResult.collectAsState()
             val isCheckingUpdate by viewModel.isCheckingUpdate.collectAsState()
 

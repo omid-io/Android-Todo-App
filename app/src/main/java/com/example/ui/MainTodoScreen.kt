@@ -49,7 +49,9 @@ import java.util.*
 @Composable
 fun MainTodoScreen(
     viewModel: TodoViewModel,
-    onNavigateToReminders: () -> Unit
+    onNavigateToReminders: () -> Unit,
+    launchIntent: android.content.Intent? = null,
+    onLaunchIntentConsumed: () -> Unit = {}
 ) {
     val categories by viewModel.categories.collectAsState()
     val tasks by viewModel.tasks.collectAsState()
@@ -66,6 +68,26 @@ fun MainTodoScreen(
     var isCategoryActionDialogShown by remember { mutableStateOf(false) }
     var isEditCategoryNameDialogShown by remember { mutableStateOf(false) }
     var isAddCategoryDialogShown by remember { mutableStateOf(false) }
+
+    LaunchedEffect(launchIntent, tasks) {
+        val intent = launchIntent ?: return@LaunchedEffect
+        val openAdd = intent.getBooleanExtra(com.example.widget.WidgetPreferences.EXTRA_OPEN_ADD_TASK, false)
+        val editTaskId = intent.getIntExtra(com.example.widget.WidgetPreferences.EXTRA_EDIT_TASK_ID, -1)
+        if (openAdd) {
+            val catId = intent.getIntExtra(com.example.widget.WidgetPreferences.EXTRA_CATEGORY_ID, -1)
+            preSelectedCategoryId = if (catId != -1) catId else null
+            taskToEdit = null
+            isAddTaskSheetShown = true
+            onLaunchIntentConsumed()
+        } else if (editTaskId != -1) {
+            val found = tasks.find { it.id == editTaskId }
+            if (found != null) {
+                taskToEdit = found
+                isAddTaskSheetShown = true
+                onLaunchIntentConsumed()
+            }
+        }
+    }
 
     val onPlayTap = { SoundManager.playTap() }
 
@@ -301,7 +323,7 @@ fun MainTodoScreen(
                     val uncategorizedStr = stringResource(R.string.uncategorized)
                     
                     // Memoize categories to display
-                    val allCategoriesToDisplay = remember(categories, activeTasksGrouped) {
+                    val allCategoriesToDisplay = remember(categories, activeTasksGrouped, uncategorizedStr) {
                         val list = categories.toMutableList()
                         if (activeTasksGrouped[-1]?.isNotEmpty() == true) {
                             list.add(Category(id = -1, name = uncategorizedStr, colorHex = "#94A3B8"))
@@ -317,12 +339,12 @@ fun MainTodoScreen(
                         allCategoriesToDisplay.forEach { category ->
                             val catId = category.id
                             val catTasks = activeTasksGrouped[catId] ?: emptyList()
-                            
-                            // Memoize color parsing
-                            val catColor = try { Color(android.graphics.Color.parseColor(category.colorHex)) } catch (e: Exception) { fallbackPrimary }
 
                             if (catTasks.isNotEmpty() || category.id != -1) {
                                 item(key = "category_card_$catId") {
+                                    val catColor = remember(category.colorHex, fallbackPrimary) {
+                                        try { Color(android.graphics.Color.parseColor(category.colorHex)) } catch (e: Exception) { fallbackPrimary }
+                                    }
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -364,7 +386,8 @@ fun MainTodoScreen(
                                                         onToggleComplete = { viewModel.toggleTaskCompleted(task) },
                                                         onEdit = { taskToEdit = task; isAddTaskSheetShown = true },
                                                         onDelete = { viewModel.deleteTask(task) },
-                                                        onToggleSubtask = { sub -> viewModel.toggleSubtaskCompleted(sub) }
+                                                        onToggleSubtask = { sub -> viewModel.toggleSubtaskCompleted(sub) },
+                                                        onDeleteSubtask = { sub -> viewModel.deleteSubtask(sub) }
                                                     )
                                                 }
                                             }
@@ -402,7 +425,8 @@ fun MainTodoScreen(
                                         onToggleComplete = { viewModel.toggleTaskCompleted(task) },
                                         onEdit = { taskToEdit = task; isAddTaskSheetShown = true },
                                         onDelete = { viewModel.deleteTask(task) },
-                                        onToggleSubtask = { sub -> viewModel.toggleSubtaskCompleted(sub) }
+                                        onToggleSubtask = { sub -> viewModel.toggleSubtaskCompleted(sub) },
+                                        onDeleteSubtask = { sub -> viewModel.deleteSubtask(sub) }
                                     )
                                 }
                             }
@@ -459,7 +483,7 @@ fun CategorySectionHeader(
             if (category.id != -1) {
                 Spacer(modifier = Modifier.width(8.dp))
                 IconButton(onClick = onAddClick, modifier = Modifier.size(24.dp)) {
-                    Icon(imageVector = Icons.Default.Add, contentDescription = null, tint = catColor, modifier = Modifier.size(20.dp))
+                    Icon(imageVector = Icons.Default.Add, contentDescription = stringResource(R.string.add_task_in_category), tint = catColor, modifier = Modifier.size(20.dp))
                 }
             }
         }
@@ -475,16 +499,17 @@ fun TaskRowItem(
     onToggleComplete: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
-    onToggleSubtask: (Subtask) -> Unit
+    onToggleSubtask: (Subtask) -> Unit,
+    onDeleteSubtask: (Subtask) -> Unit
 ) {
     var isExpanded by rememberSaveable(task.id) { mutableStateOf(true) }
     val hasSubtasks = subtasks.isNotEmpty()
     val completedSubtasksCount = subtasks.count { it.isCompleted }
     val progressFraction = if (hasSubtasks) completedSubtasksCount.toFloat() / subtasks.size else 0f
     val clockSuffixStr = stringResource(R.string.clock_suffix)
+    val timeFormatter = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
     val formattedReminder = task.reminderTime?.let {
         val dateStr = JalaliCalendar.formatShamsiDateShort(it)
-        val timeFormatter = SimpleDateFormat("HH:mm", Locale.getDefault())
         val timeStr = timeFormatter.format(Date(it)).toPersianDigits()
         "⏰ $dateStr" + clockSuffixStr + timeStr
     }
@@ -528,8 +553,8 @@ fun TaskRowItem(
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onEdit, modifier = Modifier.size(28.dp)) { Icon(imageVector = Icons.Default.Edit, contentDescription = null, tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f), modifier = Modifier.size(16.dp)) }
-                IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) { Icon(imageVector = Icons.Default.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f), modifier = Modifier.size(16.dp)) }
+                IconButton(onClick = onEdit, modifier = Modifier.size(28.dp)) { Icon(imageVector = Icons.Default.Edit, contentDescription = stringResource(R.string.edit), tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f), modifier = Modifier.size(16.dp)) }
+                IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) { Icon(imageVector = Icons.Default.DeleteOutline, contentDescription = stringResource(R.string.delete_task), tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f), modifier = Modifier.size(16.dp)) }
             }
         }
         if (hasSubtasks && !task.isCompleted) {
@@ -555,8 +580,22 @@ fun TaskRowItem(
                                     style = MaterialTheme.typography.bodySmall,
                                     textDecoration = if (sub.isCompleted) TextDecoration.LineThrough else TextDecoration.None,
                                     color = if (sub.isCompleted) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f) else MaterialTheme.colorScheme.onSurface,
-                                    lineHeight = 14.sp
+                                    lineHeight = 14.sp,
+                                    modifier = Modifier.weight(1f)
                                 )
+                                if (sub.isCompleted) {
+                                    IconButton(
+                                        onClick = { onDeleteSubtask(sub) },
+                                        modifier = Modifier.size(22.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.DeleteOutline,
+                                            contentDescription = stringResource(R.string.delete),
+                                            tint = MaterialTheme.colorScheme.error.copy(alpha = 0.85f),
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

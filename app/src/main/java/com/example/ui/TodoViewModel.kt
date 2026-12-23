@@ -423,6 +423,30 @@ class TodoViewModel(application: Application) : AndroidViewModel(application) {
     private val _isCheckingUpdate = MutableStateFlow(false)
     val isCheckingUpdate: StateFlow<Boolean> = _isCheckingUpdate.asStateFlow()
 
+    private val _isSyncingCloud = MutableStateFlow(false)
+    val isSyncingCloud: StateFlow<Boolean> = _isSyncingCloud.asStateFlow()
+
+    fun syncWithCloud(serverUrl: String, apiToken: String) {
+        if (_isSyncingCloud.value) return
+        val app = getApplication<Application>()
+        com.example.util.CloudSyncManager.saveConfig(app, serverUrl, apiToken)
+        if (!com.example.util.CloudSyncManager.isConfigured(app)) {
+            Toast.makeText(app, app.getString(R.string.cloud_sync_not_configured), Toast.LENGTH_SHORT).show()
+            return
+        }
+        _isSyncingCloud.value = true
+        viewModelScope.launch {
+            val result = com.example.util.CloudSyncManager.syncNow(app)
+            _isSyncingCloud.value = false
+            if (result.isSuccess) {
+                SoundManager.playSuccess()
+                Toast.makeText(app, app.getString(R.string.cloud_sync_success), Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(app, app.getString(R.string.cloud_sync_failed), Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     fun clearUpdateResult() {
         _updateCheckResult.value = null
     }
@@ -433,19 +457,21 @@ class TodoViewModel(application: Application) : AndroidViewModel(application) {
         _updateCheckResult.value = null
 
         viewModelScope.launch(Dispatchers.IO) {
+            var connection: java.net.HttpURLConnection? = null
             try {
                 val currentVersionName = com.example.BuildConfig.VERSION_NAME
                 val url = java.net.URL("https://api.github.com/repos/omid-io/Android-Todo-App/releases/latest")
-                val connection = (url.openConnection() as java.net.HttpURLConnection).apply {
+                val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
                     requestMethod = "GET"
                     setRequestProperty("User-Agent", "MyTasks-Android-App")
                     setRequestProperty("Accept", "application/vnd.github.v3+json")
                     connectTimeout = 8000
                     readTimeout = 8000
                 }
+                connection = conn
 
-                if (connection.responseCode == 200) {
-                    val responseText = connection.inputStream.bufferedReader().use { it.readText() }
+                if (conn.responseCode == 200) {
+                    val responseText = conn.inputStream.bufferedReader().use { it.readText() }
                     val json = JSONObject(responseText)
                     val tagName = json.optString("tag_name", "").trim()
                     val remoteVersion = tagName.removePrefix("v").removePrefix("V").trim()
@@ -489,7 +515,7 @@ class TodoViewModel(application: Application) : AndroidViewModel(application) {
                     withContext(Dispatchers.Main) {
                         _isCheckingUpdate.value = false
                         if (isManual) {
-                            _updateCheckResult.value = UpdateCheckResult.Error("HTTP ${connection.responseCode}")
+                            _updateCheckResult.value = UpdateCheckResult.Error("HTTP ${conn.responseCode}")
                             Toast.makeText(
                                 getApplication(),
                                 getApplication<Application>().getString(R.string.check_update_failed),
@@ -511,6 +537,8 @@ class TodoViewModel(application: Application) : AndroidViewModel(application) {
                         ).show()
                     }
                 }
+            } finally {
+                connection?.disconnect()
             }
         }
     }

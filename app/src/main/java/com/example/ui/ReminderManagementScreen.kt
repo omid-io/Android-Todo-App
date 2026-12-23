@@ -228,10 +228,10 @@ fun ReminderTaskCard(
     onCancelReminder: () -> Unit
 ) {
     val clockSuffixStr = stringResource(R.string.clock_suffix)
+    val timeFormat = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
     val dateStr = run {
         val reminderTime = task.reminderTime ?: return@run ""
         val shamsiDate = JalaliCalendar.formatShamsiDateShort(reminderTime)
-        val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
         val timeStr = timeFormat.format(Date(reminderTime)).toPersianDigits()
         shamsiDate + clockSuffixStr + timeStr
     }
