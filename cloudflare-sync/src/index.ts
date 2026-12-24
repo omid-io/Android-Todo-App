@@ -59,6 +59,48 @@ function isAuthorized(req: Request, env: Env): boolean {
   return auth === `Bearer ${env.API_TOKEN}`;
 }
 
+let schemaReady = false;
+
+async function ensureSchema(db: D1Database): Promise<void> {
+  if (schemaReady) return;
+  await db.batch([
+    db.prepare(`CREATE TABLE IF NOT EXISTS categories (
+      sync_id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      color_hex TEXT NOT NULL DEFAULT '#4F46E5',
+      is_default INTEGER NOT NULL DEFAULT 0,
+      order_index INTEGER NOT NULL DEFAULT 0,
+      updated_at INTEGER NOT NULL,
+      deleted_at INTEGER
+    )`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS tasks (
+      sync_id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      category_sync_id TEXT NOT NULL,
+      is_completed INTEGER NOT NULL DEFAULT 0,
+      reminder_time INTEGER,
+      repeat_type TEXT,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL,
+      deleted_at INTEGER
+    )`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS subtasks (
+      sync_id TEXT PRIMARY KEY,
+      task_sync_id TEXT NOT NULL,
+      title TEXT NOT NULL,
+      is_completed INTEGER NOT NULL DEFAULT 0,
+      updated_at INTEGER NOT NULL,
+      deleted_at INTEGER
+    )`),
+    db.prepare(`CREATE INDEX IF NOT EXISTS idx_categories_updated ON categories(updated_at)`),
+    db.prepare(`CREATE INDEX IF NOT EXISTS idx_tasks_updated ON tasks(updated_at)`),
+    db.prepare(`CREATE INDEX IF NOT EXISTS idx_subtasks_updated ON subtasks(updated_at)`),
+    db.prepare(`CREATE INDEX IF NOT EXISTS idx_subtasks_task ON subtasks(task_sync_id)`),
+  ]);
+  schemaReady = true;
+}
+
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     if (req.method === "OPTIONS") {
@@ -97,12 +139,37 @@ export default {
       if (!env.TELEGRAM_BOT_TOKEN || !env.ALLOWED_CHAT_ID) {
         return jsonResponse({ ok: false, error: "Telegram webhook not configured" }, 404);
       }
+      await ensureSchema(env.DB);
       return handleTelegramWebhook(req, env);
     }
 
     if (path.startsWith("/api/")) {
       if (!isAuthorized(req, env)) {
         return jsonResponse({ ok: false, error: "Unauthorized" }, 401);
+      }
+
+      await ensureSchema(env.DB);
+
+      if (path === "/api/info" && req.method === "GET") {
+        const [catsCnt, tasksCnt, activeCnt, subsCnt] = await Promise.all([
+          env.DB.prepare("SELECT COUNT(*) AS cnt FROM categories WHERE deleted_at IS NULL").first<{ cnt: number }>(),
+          env.DB.prepare("SELECT COUNT(*) AS cnt FROM tasks WHERE deleted_at IS NULL").first<{ cnt: number }>(),
+          env.DB.prepare("SELECT COUNT(*) AS cnt FROM tasks WHERE deleted_at IS NULL AND is_completed = 0").first<{ cnt: number }>(),
+          env.DB.prepare("SELECT COUNT(*) AS cnt FROM subtasks WHERE deleted_at IS NULL").first<{ cnt: number }>(),
+        ]);
+
+        return jsonResponse({
+          ok: true,
+          version: "1.3.0",
+          serverTime: Date.now(),
+          telegramEnabled: Boolean(env.TELEGRAM_BOT_TOKEN && env.ALLOWED_CHAT_ID),
+          counts: {
+            categories: Number(catsCnt?.cnt || 0),
+            tasks: Number(tasksCnt?.cnt || 0),
+            activeTasks: Number(activeCnt?.cnt || 0),
+            subtasks: Number(subsCnt?.cnt || 0),
+          },
+        });
       }
 
       if (path === "/api/sync" && req.method === "GET") {
@@ -462,6 +529,13 @@ $("logoutBtn").onclick = () => { $("authCard").classList.remove("hidden"); $("to
 $("refreshBtn").onclick = loadAll;
 
 function init() {
+  if (location.hash && location.hash.startsWith("#token=")) {
+    const hashToken = decodeURIComponent(location.hash.slice(7)).trim();
+    if (hashToken) {
+      localStorage.setItem(LS_KEY, hashToken);
+      history.replaceState(null, "", location.pathname + location.search);
+    }
+  }
   if (getToken()) { $("authCard").classList.add("hidden"); $("appArea").classList.remove("hidden"); loadAll().catch(() => {}); }
   else { $("authCard").classList.remove("hidden"); $("appArea").classList.add("hidden"); }
 }

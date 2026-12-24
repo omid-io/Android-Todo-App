@@ -296,66 +296,52 @@ fun SettingsBottomSheet(
                 }
             }
 
-            // Card 3: Optional Cloud Sync (BYOS Cloudflare Worker)
+            // Card 3: Cloud Sync Control Panel Launcher
             val isSyncingCloud by viewModel.isSyncingCloud.collectAsState()
-            var syncUrl by remember { mutableStateOf(com.example.util.CloudSyncManager.getServerUrl(context)) }
-            var syncToken by remember { mutableStateOf(com.example.util.CloudSyncManager.getApiToken(context)) }
+            val cloudServerUrl by viewModel.cloudServerUrl.collectAsState()
+            val cloudApiToken by viewModel.cloudApiToken.collectAsState()
+            val lastCloudSyncAt by viewModel.lastCloudSyncAt.collectAsState()
+            var showCloudPanel by remember { mutableStateOf(false) }
+
+            val isCloudConfigured = cloudServerUrl.isNotBlank() && cloudApiToken.isNotBlank()
+            val cloudSubtitle = when {
+                isSyncingCloud -> stringResource(R.string.cloud_status_syncing)
+                isCloudConfigured && lastCloudSyncAt > 0L -> stringResource(
+                    R.string.cloud_row_connected_prefix,
+                    com.example.util.JalaliCalendar.formatShamsiDateShort(lastCloudSyncAt)
+                )
+                isCloudConfigured -> stringResource(R.string.cloud_status_connected)
+                else -> stringResource(R.string.cloud_row_setup_hint)
+            }
 
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .glassCard(shape = RoundedCornerShape(18.dp), isDarkTheme = isDarkTheme)
             ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.cloud_sync_title),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = if (isDarkTheme) Color.White else Color(0xFF0F172A)
-                    )
-                    Text(
-                        text = stringResource(R.string.cloud_sync_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (isDarkTheme) Color.White.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.55f)
-                    )
-                    OutlinedTextField(
-                        value = syncUrl,
-                        onValueChange = { syncUrl = it },
-                        label = { Text(stringResource(R.string.cloud_sync_url_label), fontSize = 11.sp) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = syncToken,
-                        onValueChange = { syncToken = it },
-                        label = { Text(stringResource(R.string.cloud_sync_token_label), fontSize = 11.sp) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Button(
-                        onClick = { viewModel.syncWithCloud(syncUrl, syncToken) },
-                        enabled = !isSyncingCloud,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        if (isSyncingCloud) {
+                SettingsRow(
+                    icon = Icons.Rounded.CloudSync,
+                    title = stringResource(R.string.cloud_panel_title),
+                    subtitle = cloudSubtitle,
+                    isDarkTheme = isDarkTheme,
+                    action = if (isSyncingCloud) {
+                        {
                             CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
+                                modifier = Modifier.size(20.dp),
                                 strokeWidth = 2.dp,
-                                color = Color.White
+                                color = MaterialTheme.colorScheme.primary
                             )
-                        } else {
-                            Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(stringResource(R.string.cloud_sync_now), fontWeight = FontWeight.Bold)
                         }
-                    }
-                }
+                    } else null,
+                    onClick = { showCloudPanel = true }
+                )
+            }
+
+            if (showCloudPanel) {
+                CloudSyncPanelSheet(
+                    viewModel = viewModel,
+                    onDismiss = { showCloudPanel = false }
+                )
             }
 
             // Card 4: Updates & Version Info

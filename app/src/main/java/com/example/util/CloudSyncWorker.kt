@@ -16,7 +16,7 @@ class CloudSyncWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
-        if (!CloudSyncManager.isConfigured(applicationContext)) {
+        if (!CloudSyncManager.isConfigured(applicationContext) || !CloudSyncManager.isAutoSyncEnabled(applicationContext)) {
             return Result.success()
         }
         val res = CloudSyncManager.syncNow(applicationContext)

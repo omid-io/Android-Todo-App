@@ -365,25 +365,115 @@ class TodoViewModel(application: Application) : AndroidViewModel(application) {
     private val _isSyncingCloud = MutableStateFlow(false)
     val isSyncingCloud: StateFlow<Boolean> = _isSyncingCloud.asStateFlow()
 
-    fun syncWithCloud(serverUrl: String, apiToken: String) {
+    private val _cloudServerUrl = MutableStateFlow(com.example.util.CloudSyncManager.getServerUrl(application))
+    val cloudServerUrl: StateFlow<String> = _cloudServerUrl.asStateFlow()
+
+    private val _cloudApiToken = MutableStateFlow(com.example.util.CloudSyncManager.getApiToken(application))
+    val cloudApiToken: StateFlow<String> = _cloudApiToken.asStateFlow()
+
+    private val _lastCloudSyncAt = MutableStateFlow(com.example.util.CloudSyncManager.getLastSyncAt(application))
+    val lastCloudSyncAt: StateFlow<Long> = _lastCloudSyncAt.asStateFlow()
+
+    private val _isCloudAutoSyncEnabled = MutableStateFlow(com.example.util.CloudSyncManager.isAutoSyncEnabled(application))
+    val isCloudAutoSyncEnabled: StateFlow<Boolean> = _isCloudAutoSyncEnabled.asStateFlow()
+
+    private val _cloudServerInfo = MutableStateFlow<com.example.util.CloudServerInfo?>(null)
+    val cloudServerInfo: StateFlow<com.example.util.CloudServerInfo?> = _cloudServerInfo.asStateFlow()
+
+    private val _cloudLastError = MutableStateFlow<String?>(null)
+    val cloudLastError: StateFlow<String?> = _cloudLastError.asStateFlow()
+
+    private val _pendingIncomingSyncPayload = MutableStateFlow<com.example.util.SyncSharePayload?>(null)
+    val pendingIncomingSyncPayload: StateFlow<com.example.util.SyncSharePayload?> = _pendingIncomingSyncPayload.asStateFlow()
+
+    private val _pendingCfOAuthCode = MutableStateFlow<Pair<String, String?>?>(null)
+    val pendingCfOAuthCode: StateFlow<Pair<String, String?>?> = _pendingCfOAuthCode.asStateFlow()
+
+    fun setIncomingSyncPayload(payload: com.example.util.SyncSharePayload?) {
+        _pendingIncomingSyncPayload.value = payload
+    }
+
+    fun setPendingCfOAuthCode(code: String?, state: String?) {
+        _pendingCfOAuthCode.value = if (!code.isNullOrBlank()) (code to state) else null
+    }
+
+    fun setCloudAutoSyncEnabled(enabled: Boolean) {
+        val app = getApplication<Application>()
+        com.example.util.CloudSyncManager.setAutoSyncEnabled(app, enabled)
+        _isCloudAutoSyncEnabled.value = enabled
+    }
+
+    fun disconnectCloudSync() {
+        val app = getApplication<Application>()
+        com.example.util.CloudSyncManager.disconnect(app)
+        _cloudServerUrl.value = ""
+        _cloudApiToken.value = ""
+        _lastCloudSyncAt.value = 0L
+        _cloudServerInfo.value = null
+        _cloudLastError.value = null
+        Toast.makeText(app, app.getString(R.string.cloud_sync_disconnected), Toast.LENGTH_SHORT).show()
+    }
+
+    fun refreshCloudServerInfo() {
+        val app = getApplication<Application>()
+        if (!com.example.util.CloudSyncManager.isConfigured(app)) return
+        viewModelScope.launch {
+            val res = com.example.util.CloudSyncManager.fetchServerInfo(app)
+            if (res.isSuccess) {
+                _cloudServerInfo.value = res.getOrNull()
+                _cloudLastError.value = null
+            } else {
+                _cloudLastError.value = res.exceptionOrNull()?.message
+            }
+        }
+    }
+
+    fun syncWithCloud(serverUrl: String, apiToken: String, onComplete: ((Boolean) -> Unit)? = null) {
         if (_isSyncingCloud.value) return
         val app = getApplication<Application>()
-        com.example.util.CloudSyncManager.saveConfig(app, serverUrl, apiToken)
-        if (!com.example.util.CloudSyncManager.isConfigured(app)) {
+        val cleanUrl = serverUrl.trim().trimEnd('/')
+        val cleanToken = apiToken.trim()
+        if (!cleanUrl.startsWith("http") || cleanToken.isBlank()) {
+            _cloudLastError.value = app.getString(R.string.cloud_sync_not_configured)
             Toast.makeText(app, app.getString(R.string.cloud_sync_not_configured), Toast.LENGTH_SHORT).show()
+            onComplete?.invoke(false)
             return
         }
         _isSyncingCloud.value = true
+        _cloudLastError.value = null
         viewModelScope.launch {
+            val testRes = com.example.util.CloudSyncManager.testConnection(cleanUrl, cleanToken)
+            if (testRes.isFailure) {
+                _isSyncingCloud.value = false
+                _cloudLastError.value = testRes.exceptionOrNull()?.message ?: app.getString(R.string.cloud_sync_failed)
+                Toast.makeText(app, app.getString(R.string.cloud_sync_failed), Toast.LENGTH_LONG).show()
+                onComplete?.invoke(false)
+                return@launch
+            }
+            com.example.util.CloudSyncManager.saveConfig(app, cleanUrl, cleanToken)
+            _cloudServerUrl.value = cleanUrl
+            _cloudApiToken.value = cleanToken
+            _cloudServerInfo.value = testRes.getOrNull()
+
             val result = com.example.util.CloudSyncManager.syncNow(app)
             _isSyncingCloud.value = false
             if (result.isSuccess) {
+                _lastCloudSyncAt.value = com.example.util.CloudSyncManager.getLastSyncAt(app)
+                _cloudLastError.value = null
+                refreshCloudServerInfo()
                 SoundManager.playSuccess()
                 Toast.makeText(app, app.getString(R.string.cloud_sync_success), Toast.LENGTH_SHORT).show()
+                onComplete?.invoke(true)
             } else {
+                _cloudLastError.value = result.exceptionOrNull()?.message ?: app.getString(R.string.cloud_sync_failed)
                 Toast.makeText(app, app.getString(R.string.cloud_sync_failed), Toast.LENGTH_LONG).show()
+                onComplete?.invoke(false)
             }
         }
+    }
+
+    fun applyProvisionedCloudSync(serverUrl: String, apiToken: String) {
+        syncWithCloud(serverUrl, apiToken)
     }
 
     fun clearUpdateResult() {

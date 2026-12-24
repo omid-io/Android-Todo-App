@@ -14,8 +14,11 @@ android {
     applicationId = "com.mytasks.ai"
     minSdk = 24
     targetSdk = 35
-    versionCode = 9
-    versionName = "1.2.0"
+    versionCode = 10
+    versionName = "1.3.0"
+
+    val cfOAuthClientId = System.getenv("CLOUDFLARE_OAUTH_CLIENT_ID") ?: ""
+    buildConfigField("String", "CLOUDFLARE_OAUTH_CLIENT_ID", "\"$cfOAuthClientId\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -77,6 +80,7 @@ dependencies {
   implementation(libs.androidx.lifecycle.runtime.compose)
   implementation(libs.androidx.work.runtime.ktx)
   implementation(libs.play.services.auth)
+  implementation(libs.zxing.core)
   implementation(libs.androidx.lifecycle.runtime.ktx)
   implementation(libs.androidx.lifecycle.viewmodel.compose)
   implementation(libs.androidx.navigation.compose)

@@ -95,10 +95,28 @@ class MainActivity : ComponentActivity() {
                     Surface(
                         modifier = Modifier.fillMaxSize()
                     ) {
+                        val currentIntent by widgetIntentState
+                        LaunchedEffect(currentIntent) {
+                            val data = currentIntent?.data ?: return@LaunchedEffect
+                            if (data.scheme == "mytasks" && data.host == "sync") {
+                                val payload = com.example.util.SyncShareCodec.decode(data.toString())
+                                if (payload != null) {
+                                    todoViewModel.setIncomingSyncPayload(payload)
+                                    todoViewModel.syncWithCloud(payload.serverUrl, payload.apiToken)
+                                }
+                                widgetIntentState.value = null
+                            } else if (data.scheme == "mytasks" && data.host == "cf-oauth") {
+                                todoViewModel.setPendingCfOAuthCode(
+                                    data.getQueryParameter("code"),
+                                    data.getQueryParameter("state")
+                                )
+                                widgetIntentState.value = null
+                            }
+                        }
+
                         val navController = rememberNavController()
                         NavHost(navController = navController, startDestination = "main") {
                             composable("main") {
-                                val currentIntent by widgetIntentState
                                 MainTodoScreen(
                                     viewModel = todoViewModel,
                                     onNavigateToReminders = {

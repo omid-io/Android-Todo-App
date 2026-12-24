@@ -14,12 +14,22 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
 
+data class CloudServerInfo(
+    val version: String = "",
+    val telegramEnabled: Boolean = false,
+    val categoriesCount: Int = 0,
+    val tasksCount: Int = 0,
+    val activeTasksCount: Int = 0,
+    val subtasksCount: Int = 0
+)
+
 object CloudSyncManager {
 
     private const val PREFS_NAME = "todo_cloud_sync_prefs"
     private const val KEY_SERVER_URL = "server_url"
     private const val KEY_API_TOKEN = "api_token"
     private const val KEY_LAST_SYNC = "last_sync_at"
+    private const val KEY_AUTO_SYNC_ENABLED = "auto_sync_enabled"
     private const val KEY_CAT_MAP_PREFIX = "cat_sync_"
     private const val KEY_TASK_MAP_PREFIX = "task_sync_"
     private const val KEY_SUB_MAP_PREFIX = "sub_sync_"
@@ -38,20 +48,89 @@ object CloudSyncManager {
     fun getLastSyncAt(context: Context): Long =
         prefs(context).getLong(KEY_LAST_SYNC, 0L)
 
-    fun saveConfig(context: Context, serverUrl: String, apiToken: String) {
-        prefs(context).edit()
-            .putString(KEY_SERVER_URL, serverUrl.trim().trimEnd('/'))
-            .putString(KEY_API_TOKEN, apiToken.trim())
-            .apply()
-        if (isConfigured(context)) {
+    fun isAutoSyncEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_AUTO_SYNC_ENABLED, true)
+
+    fun setAutoSyncEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_AUTO_SYNC_ENABLED, enabled).apply()
+        if (enabled && isConfigured(context)) {
             CloudSyncWorker.schedule(context)
         } else {
             CloudSyncWorker.cancel(context)
         }
     }
 
+    fun saveConfig(context: Context, serverUrl: String, apiToken: String) {
+        val cleanUrl = serverUrl.trim().trimEnd('/')
+        val cleanToken = apiToken.trim()
+        val prevUrl = getServerUrl(context)
+        val editor = prefs(context).edit()
+            .putString(KEY_SERVER_URL, cleanUrl)
+            .putString(KEY_API_TOKEN, cleanToken)
+        if (prevUrl.isNotBlank() && prevUrl != cleanUrl) {
+            editor.putLong(KEY_LAST_SYNC, 0L)
+        }
+        editor.apply()
+        if (isConfigured(context) && isAutoSyncEnabled(context)) {
+            CloudSyncWorker.schedule(context)
+        } else {
+            CloudSyncWorker.cancel(context)
+        }
+    }
+
+    fun disconnect(context: Context) {
+        prefs(context).edit()
+            .remove(KEY_SERVER_URL)
+            .remove(KEY_API_TOKEN)
+            .remove(KEY_LAST_SYNC)
+            .apply()
+        CloudSyncWorker.cancel(context)
+    }
+
     fun isConfigured(context: Context): Boolean =
         getServerUrl(context).isNotBlank() && getApiToken(context).isNotBlank()
+
+    suspend fun testConnection(serverUrl: String, apiToken: String): Result<CloudServerInfo> =
+        withContext(Dispatchers.IO) {
+            val cleanUrl = serverUrl.trim().trimEnd('/')
+            val cleanToken = apiToken.trim()
+            if (!cleanUrl.startsWith("http") || cleanToken.isBlank()) {
+                return@withContext Result.failure(IllegalArgumentException("Invalid URL or token"))
+            }
+            try {
+                val text = getJson("$cleanUrl/api/info", cleanToken)
+                Result.success(parseServerInfo(JSONObject(text)))
+            } catch (e: Exception) {
+                // Backward compatibility for older Workers without /api/info
+                try {
+                    getJson("$cleanUrl/api/sync?since=0", cleanToken)
+                    Result.success(CloudServerInfo(version = "1.x", telegramEnabled = false))
+                } catch (_: Exception) {
+                    Result.failure(e)
+                }
+            }
+        }
+
+    suspend fun fetchServerInfo(context: Context): Result<CloudServerInfo> {
+        val baseUrl = getServerUrl(context)
+        val token = getApiToken(context)
+        if (baseUrl.isBlank() || token.isBlank()) {
+            return Result.failure(IllegalStateException("Not configured"))
+        }
+        return testConnection(baseUrl, token)
+    }
+
+    private fun parseServerInfo(json: JSONObject): CloudServerInfo {
+        val counts = json.optJSONObject("counts")
+        return CloudServerInfo(
+            version = json.optString("version", "1.3.0"),
+            telegramEnabled = json.optBoolean("telegramEnabled", false),
+            categoriesCount = counts?.optInt("categories", 0) ?: 0,
+            tasksCount = counts?.optInt("tasks", 0) ?: 0,
+            activeTasksCount = counts?.optInt("activeTasks", 0) ?: 0,
+            subtasksCount = counts?.optInt("subtasks", 0) ?: 0
+        )
+    }
 
     private fun getOrCreateSyncId(context: Context, prefix: String, localId: Int): String {
         val p = prefs(context)
