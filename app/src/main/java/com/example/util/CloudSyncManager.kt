@@ -23,6 +23,8 @@ object CloudSyncManager {
     private const val KEY_CAT_MAP_PREFIX = "cat_sync_"
     private const val KEY_TASK_MAP_PREFIX = "task_sync_"
     private const val KEY_SUB_MAP_PREFIX = "sub_sync_"
+    private const val KEY_HASH_PREFIX = "hash_"
+    private const val KEY_PENDING_DELETES = "pending_deletes_json"
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -33,11 +35,19 @@ object CloudSyncManager {
     fun getApiToken(context: Context): String =
         prefs(context).getString(KEY_API_TOKEN, "") ?: ""
 
+    fun getLastSyncAt(context: Context): Long =
+        prefs(context).getLong(KEY_LAST_SYNC, 0L)
+
     fun saveConfig(context: Context, serverUrl: String, apiToken: String) {
         prefs(context).edit()
             .putString(KEY_SERVER_URL, serverUrl.trim().trimEnd('/'))
             .putString(KEY_API_TOKEN, apiToken.trim())
             .apply()
+        if (isConfigured(context)) {
+            CloudSyncWorker.schedule(context)
+        } else {
+            CloudSyncWorker.cancel(context)
+        }
     }
 
     fun isConfigured(context: Context): Boolean =
@@ -53,15 +63,67 @@ object CloudSyncManager {
         return created
     }
 
-    private fun findLocalId(context: Context, syncId: String): Int {
-        return prefs(context).getInt("rev_$syncId", -1)
-    }
+    private fun findExistingSyncId(context: Context, prefix: String, localId: Int): String? =
+        prefs(context).getString(prefix + localId, null)
+
+    private fun findLocalId(context: Context, syncId: String): Int =
+        prefs(context).getInt("rev_$syncId", -1)
 
     private fun linkIds(context: Context, prefix: String, localId: Int, syncId: String) {
         prefs(context).edit()
             .putString(prefix + localId, syncId)
             .putInt("rev_$syncId", localId)
             .apply()
+    }
+
+    private fun saveHash(context: Context, syncId: String, hash: Int) {
+        prefs(context).edit().putInt(KEY_HASH_PREFIX + syncId, hash).apply()
+    }
+
+    private fun getSavedHash(context: Context, syncId: String): Int? {
+        val p = prefs(context)
+        val key = KEY_HASH_PREFIX + syncId
+        return if (p.contains(key)) p.getInt(key, 0) else null
+    }
+
+    private fun catHash(c: Category): Int =
+        "${c.name}|${c.colorHex}|${c.isDefault}|${c.orderIndex}".hashCode()
+
+    private fun taskHash(t: Task, catSyncId: String): Int =
+        "${t.title}|${t.description}|$catSyncId|${t.isCompleted}|${t.reminderTime}|${t.repeatType}".hashCode()
+
+    private fun subHash(s: Subtask, taskSyncId: String): Int =
+        "$taskSyncId|${s.title}|${s.isCompleted}".hashCode()
+
+    fun recordCategoryDeleted(context: Context, localId: Int) {
+        val sid = findExistingSyncId(context, KEY_CAT_MAP_PREFIX, localId) ?: return
+        enqueueDelete(context, "categories", sid)
+    }
+
+    fun recordTaskDeleted(context: Context, localId: Int) {
+        val sid = findExistingSyncId(context, KEY_TASK_MAP_PREFIX, localId) ?: return
+        enqueueDelete(context, "tasks", sid)
+    }
+
+    fun recordSubtaskDeleted(context: Context, localId: Int) {
+        val sid = findExistingSyncId(context, KEY_SUB_MAP_PREFIX, localId) ?: return
+        enqueueDelete(context, "subtasks", sid)
+    }
+
+    private fun enqueueDelete(context: Context, type: String, syncId: String) {
+        val p = prefs(context)
+        val arr = try {
+            JSONArray(p.getString(KEY_PENDING_DELETES, "[]") ?: "[]")
+        } catch (_: Exception) {
+            JSONArray()
+        }
+        arr.put(
+            JSONObject()
+                .put("type", type)
+                .put("syncId", syncId)
+                .put("deletedAt", System.currentTimeMillis())
+        )
+        p.edit().putString(KEY_PENDING_DELETES, arr.toString()).apply()
     }
 
     suspend fun syncNow(context: Context): Result<String> = withContext(Dispatchers.IO) {
@@ -76,72 +138,7 @@ object CloudSyncManager {
             val now = System.currentTimeMillis()
             val lastSync = prefs(context).getLong(KEY_LAST_SYNC, 0L)
 
-            // 1) Push local state
-            val localCategories = dao.getCategoriesList()
-            val localTasks = dao.getAllTasksList()
-            val localSubtasks = dao.getAllSubtasksList()
-
-            val catArray = JSONArray()
-            val catSyncByLocal = mutableMapOf<Int, String>()
-            for (c in localCategories) {
-                val sid = getOrCreateSyncId(context, KEY_CAT_MAP_PREFIX, c.id)
-                catSyncByLocal[c.id] = sid
-                catArray.put(
-                    JSONObject()
-                        .put("syncId", sid)
-                        .put("name", c.name)
-                        .put("colorHex", c.colorHex)
-                        .put("isDefault", c.isDefault)
-                        .put("orderIndex", c.orderIndex)
-                        .put("updatedAt", now)
-                        .put("deletedAt", JSONObject.NULL)
-                )
-            }
-
-            val taskArray = JSONArray()
-            val taskSyncByLocal = mutableMapOf<Int, String>()
-            for (t in localTasks) {
-                val sid = getOrCreateSyncId(context, KEY_TASK_MAP_PREFIX, t.id)
-                taskSyncByLocal[t.id] = sid
-                val catSid = catSyncByLocal[t.categoryId] ?: "uncategorized"
-                taskArray.put(
-                    JSONObject()
-                        .put("syncId", sid)
-                        .put("title", t.title)
-                        .put("description", t.description)
-                        .put("categorySyncId", catSid)
-                        .put("isCompleted", t.isCompleted)
-                        .put("reminderTime", t.reminderTime ?: JSONObject.NULL)
-                        .put("repeatType", t.repeatType ?: JSONObject.NULL)
-                        .put("createdAt", t.createdAt)
-                        .put("updatedAt", now)
-                        .put("deletedAt", JSONObject.NULL)
-                )
-            }
-
-            val subArray = JSONArray()
-            for (s in localSubtasks) {
-                val sid = getOrCreateSyncId(context, KEY_SUB_MAP_PREFIX, s.id)
-                val taskSid = taskSyncByLocal[s.taskId] ?: continue
-                subArray.put(
-                    JSONObject()
-                        .put("syncId", sid)
-                        .put("taskSyncId", taskSid)
-                        .put("title", s.title)
-                        .put("isCompleted", s.isCompleted)
-                        .put("updatedAt", now)
-                        .put("deletedAt", JSONObject.NULL)
-                )
-            }
-
-            val pushBody = JSONObject()
-                .put("categories", catArray)
-                .put("tasks", taskArray)
-                .put("subtasks", subArray)
-
-            postJson("$baseUrl/api/sync", token, pushBody.toString())
-
-            // 2) Pull remote changes
+            // 1) PULL FIRST so remote edits/deletions from Web UI or other devices are never overwritten
             val pullText = getJson("$baseUrl/api/sync?since=$lastSync", token)
             val remote = JSONObject(pullText)
             val serverTime = remote.optLong("serverTime", now)
@@ -162,14 +159,21 @@ object CloudSyncManager {
                         dao.getCategoryById(existingLocalId)?.let { dao.deleteCategory(it) }
                     }
                 } else if (existingLocalId != -1) {
-                    dao.updateCategory(Category(existingLocalId, name, colorHex, isDefault, orderIndex))
+                    val updated = Category(existingLocalId, name, colorHex, isDefault, orderIndex)
+                    dao.updateCategory(updated)
+                    saveHash(context, sid, catHash(updated))
                 } else if (name.isNotBlank()) {
                     val byName = dao.getCategoryByName(name)
                     if (byName != null) {
                         linkIds(context, KEY_CAT_MAP_PREFIX, byName.id, sid)
+                        val updated = byName.copy(colorHex = colorHex, orderIndex = orderIndex)
+                        dao.updateCategory(updated)
+                        saveHash(context, sid, catHash(updated))
                     } else {
-                        val newId = dao.insertCategory(Category(name = name, colorHex = colorHex, isDefault = isDefault, orderIndex = orderIndex)).toInt()
+                        val inserted = Category(name = name, colorHex = colorHex, isDefault = isDefault, orderIndex = orderIndex)
+                        val newId = dao.insertCategory(inserted).toInt()
                         linkIds(context, KEY_CAT_MAP_PREFIX, newId, sid)
+                        saveHash(context, sid, catHash(inserted))
                     }
                 }
             }
@@ -205,14 +209,26 @@ object CloudSyncManager {
                 if (existingLocalId != -1) {
                     val updated = Task(existingLocalId, title, description, localCatId, isCompleted, reminderTime, repeatType, createdAt)
                     dao.updateTask(updated)
+                    if (updated.isCompleted) {
+                        ReminderScheduler.cancel(context, updated.id)
+                    } else if (updated.reminderTime != null && updated.reminderTime > now) {
+                        ReminderScheduler.schedule(context, updated)
+                    }
+                    saveHash(context, sid, taskHash(updated, catSid))
                 } else {
-                    val newId = dao.insertTask(Task(title = title, description = description, categoryId = localCatId, isCompleted = isCompleted, reminderTime = reminderTime, repeatType = repeatType, createdAt = createdAt)).toInt()
+                    val inserted = Task(title = title, description = description, categoryId = localCatId, isCompleted = isCompleted, reminderTime = reminderTime, repeatType = repeatType, createdAt = createdAt)
+                    val newId = dao.insertTask(inserted).toInt()
                     linkIds(context, KEY_TASK_MAP_PREFIX, newId, sid)
+                    val withId = inserted.copy(id = newId)
+                    if (!withId.isCompleted && withId.reminderTime != null && withId.reminderTime > now) {
+                        ReminderScheduler.schedule(context, withId)
+                    }
+                    saveHash(context, sid, taskHash(withId, catSid))
                 }
             }
 
             val remoteSubs = remote.optJSONArray("subtasks") ?: JSONArray()
-            val allSubs = dao.getAllSubtasksList()
+            val allSubsAfterPull = dao.getAllSubtasksList()
             for (i in 0 until remoteSubs.length()) {
                 val obj = remoteSubs.getJSONObject(i)
                 val sid = obj.optString("syncId")
@@ -221,7 +237,7 @@ object CloudSyncManager {
 
                 if (deleted) {
                     if (existingLocalId != -1) {
-                        allSubs.find { it.id == existingLocalId }?.let { dao.deleteSubtask(it) }
+                        allSubsAfterPull.find { it.id == existingLocalId }?.let { dao.deleteSubtask(it) }
                     }
                     continue
                 }
@@ -233,14 +249,154 @@ object CloudSyncManager {
                 val isCompleted = obj.optBoolean("isCompleted", false)
 
                 if (existingLocalId != -1) {
-                    dao.updateSubtask(Subtask(existingLocalId, localTaskId, title, isCompleted))
+                    val updated = Subtask(existingLocalId, localTaskId, title, isCompleted)
+                    dao.updateSubtask(updated)
+                    saveHash(context, sid, subHash(updated, taskSid))
                 } else if (title.isNotBlank()) {
-                    val newId = dao.insertSubtask(Subtask(taskId = localTaskId, title = title, isCompleted = isCompleted)).toInt()
+                    val inserted = Subtask(taskId = localTaskId, title = title, isCompleted = isCompleted)
+                    val newId = dao.insertSubtask(inserted).toInt()
                     linkIds(context, KEY_SUB_MAP_PREFIX, newId, sid)
+                    saveHash(context, sid, subHash(inserted, taskSid))
                 }
             }
 
-            prefs(context).edit().putLong(KEY_LAST_SYNC, serverTime).apply()
+            // 2) PUSH ONLY dirty/new local records + pending delete tombstones
+            val localCategories = dao.getCategoriesList()
+            val localTasks = dao.getAllTasksList()
+            val localSubtasks = dao.getAllSubtasksList()
+            val pushTs = maxOf(System.currentTimeMillis(), serverTime + 1)
+
+            val catArray = JSONArray()
+            val catSyncByLocal = mutableMapOf<Int, String>()
+            val newHashes = mutableListOf<Pair<String, Int>>()
+            for (c in localCategories) {
+                val sid = getOrCreateSyncId(context, KEY_CAT_MAP_PREFIX, c.id)
+                catSyncByLocal[c.id] = sid
+                val h = catHash(c)
+                if (getSavedHash(context, sid) != h) {
+                    catArray.put(
+                        JSONObject()
+                            .put("syncId", sid)
+                            .put("name", c.name)
+                            .put("colorHex", c.colorHex)
+                            .put("isDefault", c.isDefault)
+                            .put("orderIndex", c.orderIndex)
+                            .put("updatedAt", pushTs)
+                            .put("deletedAt", JSONObject.NULL)
+                    )
+                    newHashes.add(sid to h)
+                }
+            }
+
+            val taskArray = JSONArray()
+            val taskSyncByLocal = mutableMapOf<Int, String>()
+            for (t in localTasks) {
+                val sid = getOrCreateSyncId(context, KEY_TASK_MAP_PREFIX, t.id)
+                taskSyncByLocal[t.id] = sid
+                val catSid = catSyncByLocal[t.categoryId] ?: "uncategorized"
+                val h = taskHash(t, catSid)
+                if (getSavedHash(context, sid) != h) {
+                    taskArray.put(
+                        JSONObject()
+                            .put("syncId", sid)
+                            .put("title", t.title)
+                            .put("description", t.description)
+                            .put("categorySyncId", catSid)
+                            .put("isCompleted", t.isCompleted)
+                            .put("reminderTime", t.reminderTime ?: JSONObject.NULL)
+                            .put("repeatType", t.repeatType ?: JSONObject.NULL)
+                            .put("createdAt", t.createdAt)
+                            .put("updatedAt", pushTs)
+                            .put("deletedAt", JSONObject.NULL)
+                    )
+                    newHashes.add(sid to h)
+                }
+            }
+
+            val subArray = JSONArray()
+            for (s in localSubtasks) {
+                val sid = getOrCreateSyncId(context, KEY_SUB_MAP_PREFIX, s.id)
+                val taskSid = taskSyncByLocal[s.taskId] ?: continue
+                val h = subHash(s, taskSid)
+                if (getSavedHash(context, sid) != h) {
+                    subArray.put(
+                        JSONObject()
+                            .put("syncId", sid)
+                            .put("taskSyncId", taskSid)
+                            .put("title", s.title)
+                            .put("isCompleted", s.isCompleted)
+                            .put("updatedAt", pushTs)
+                            .put("deletedAt", JSONObject.NULL)
+                    )
+                    newHashes.add(sid to h)
+                }
+            }
+
+            // Append pending delete tombstones
+            val pendingDeletes = try {
+                JSONArray(prefs(context).getString(KEY_PENDING_DELETES, "[]") ?: "[]")
+            } catch (_: Exception) {
+                JSONArray()
+            }
+            for (i in 0 until pendingDeletes.length()) {
+                val d = pendingDeletes.getJSONObject(i)
+                val type = d.optString("type")
+                val sid = d.optString("syncId")
+                val deletedAt = d.optLong("deletedAt", pushTs)
+                when (type) {
+                    "categories" -> catArray.put(
+                        JSONObject()
+                            .put("syncId", sid)
+                            .put("name", "")
+                            .put("colorHex", "#4F46E5")
+                            .put("isDefault", false)
+                            .put("orderIndex", 0)
+                            .put("updatedAt", deletedAt)
+                            .put("deletedAt", deletedAt)
+                    )
+                    "tasks" -> taskArray.put(
+                        JSONObject()
+                            .put("syncId", sid)
+                            .put("title", "")
+                            .put("description", "")
+                            .put("categorySyncId", "uncategorized")
+                            .put("isCompleted", false)
+                            .put("reminderTime", JSONObject.NULL)
+                            .put("repeatType", JSONObject.NULL)
+                            .put("createdAt", deletedAt)
+                            .put("updatedAt", deletedAt)
+                            .put("deletedAt", deletedAt)
+                    )
+                    "subtasks" -> subArray.put(
+                        JSONObject()
+                            .put("syncId", sid)
+                            .put("taskSyncId", "")
+                            .put("title", "")
+                            .put("isCompleted", false)
+                            .put("updatedAt", deletedAt)
+                            .put("deletedAt", deletedAt)
+                    )
+                }
+            }
+
+            var finalSyncTime = serverTime
+            if (catArray.length() > 0 || taskArray.length() > 0 || subArray.length() > 0) {
+                val pushBody = JSONObject()
+                    .put("categories", catArray)
+                    .put("tasks", taskArray)
+                    .put("subtasks", subArray)
+                val pushResp = JSONObject(postJson("$baseUrl/api/sync", token, pushBody.toString()))
+                finalSyncTime = pushResp.optLong("serverTime", pushTs)
+            }
+
+            val editor = prefs(context).edit()
+                .putLong(KEY_LAST_SYNC, finalSyncTime)
+                .putString(KEY_PENDING_DELETES, "[]")
+            for ((sid, h) in newHashes) {
+                editor.putInt(KEY_HASH_PREFIX + sid, h)
+            }
+            editor.apply()
+
             TodoWidgetUpdater.refreshAll(context)
             Result.success("ok")
         } catch (e: Exception) {

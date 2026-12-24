@@ -1,6 +1,7 @@
 package com.example.data
 
 import android.content.Context
+import com.example.util.CloudSyncManager
 import com.example.util.ReminderScheduler
 import com.example.util.SoundManager
 import com.example.widget.TodoWidgetUpdater
@@ -48,6 +49,7 @@ class TodoRepository(
     }
 
     suspend fun deleteCategory(category: Category) {
+        CloudSyncManager.recordCategoryDeleted(context, category.id)
         todoDao.deleteSubtasksByCategoryId(category.id)
         todoDao.deleteTasksByCategoryId(category.id)
         todoDao.deleteCategory(category)
@@ -101,6 +103,7 @@ class TodoRepository(
     }
 
     suspend fun deleteTask(task: Task) {
+        CloudSyncManager.recordTaskDeleted(context, task.id)
         todoDao.deleteTask(task)
         todoDao.deleteSubtasksByTaskId(task.id)
         ReminderScheduler.cancel(context, task.id)
@@ -132,6 +135,7 @@ class TodoRepository(
     }
 
     suspend fun deleteSubtask(subtask: Subtask) {
+        CloudSyncManager.recordSubtaskDeleted(context, subtask.id)
         todoDao.deleteSubtask(subtask)
         SoundManager.playDelete()
         TodoWidgetUpdater.refreshAllAsync(context)

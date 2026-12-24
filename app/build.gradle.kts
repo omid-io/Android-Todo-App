@@ -14,8 +14,8 @@ android {
     applicationId = "com.mytasks.ai"
     minSdk = 24
     targetSdk = 35
-    versionCode = 8
-    versionName = "1.1.0"
+    versionCode = 9
+    versionName = "1.2.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -76,6 +76,7 @@ dependencies {
   implementation(libs.androidx.glance.material3)
   implementation(libs.androidx.lifecycle.runtime.compose)
   implementation(libs.androidx.work.runtime.ktx)
+  implementation(libs.play.services.auth)
   implementation(libs.androidx.lifecycle.runtime.ktx)
   implementation(libs.androidx.lifecycle.viewmodel.compose)
   implementation(libs.androidx.navigation.compose)

@@ -72,4 +72,19 @@
     <string name="cloud_sync_success">Sync completed</string>
     <string name="cloud_sync_failed">Sync failed. Check URL, token, or internet.</string>
     <string name="cloud_sync_not_configured">Enter Server URL and Token first.</string>
+    <string name="gdrive_backup_title">Backup to Google Drive</string>
+    <string name="gdrive_backup_desc">Save an encrypted-transport JSON copy in your own Drive</string>
+    <string name="gdrive_restore_title">Restore from Google Drive</string>
+    <string name="gdrive_auto_backup">Daily Auto Backup (Drive)</string>
+    <string name="gdrive_last_backup_prefix">Last backup: %1$s</string>
+    <string name="gdrive_backup_success">Backed up to Google Drive!</string>
+    <string name="gdrive_backup_failed">Google Drive backup failed.</string>
+    <string name="gdrive_restore_success">Restored from Google Drive!</string>
+    <string name="gdrive_restore_failed">Google Drive restore failed or no backup found.</string>
+    <string name="gdrive_auth_failed">Google authorization canceled or failed.</string>
+    <string name="exact_alarm_permission_title">Exact Alarm Permission Needed</string>
+    <string name="exact_alarm_permission_desc">Allow exact alarms in system settings so reminders fire on time.</string>
+    <string name="exact_alarm_grant_button">Open Settings</string>
+    <string name="task_deleted_msg">Task deleted</string>
+    <string name="undo">Undo</string>
 </resources>

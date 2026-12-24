@@ -44,9 +44,17 @@ class NotificationActionReceiver : BroadcastReceiver() {
                         }
                         "ACTION_SNOOZE" -> {
                             val snoozeTime = System.currentTimeMillis() + 10 * 60 * 1000L // 10 minutes
-                            val updatedTask = task.copy(reminderTime = snoozeTime)
-                            dao.updateTask(updatedTask)
-                            ReminderScheduler.schedule(context, updatedTask)
+                            val isRecurring = task.repeatType != null && task.repeatType != "none"
+                            if (isRecurring) {
+                                // Schedule a one-time snooze alarm without overwriting the recurring reminderTime
+                                val tempSnoozeTask = task.copy(id = task.id + 100000, reminderTime = snoozeTime)
+                                ReminderScheduler.schedule(context, tempSnoozeTask)
+                            } else {
+                                val updatedTask = task.copy(reminderTime = snoozeTime)
+                                dao.updateTask(updatedTask)
+                                ReminderScheduler.schedule(context, updatedTask)
+                                com.example.widget.TodoWidgetUpdater.refreshAll(context)
+                            }
                             SoundManager.playTap()
                         }
                     }

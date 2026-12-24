@@ -4,6 +4,24 @@ All notable changes to the **My Tasks** project will be documented in this file.
 
 ---
 
+## [1.2.0] — 2026-12-24
+### Added
+- **Google Drive Periodic Backup & Restore (Public / Offline-First):**
+  - `GoogleDriveBackupManager` using `Identity.getAuthorizationClient` (`play-services-auth:22.0.0`) with the non-sensitive `drive.file` scope and lightweight Drive REST v3 calls (`HttpURLConnection`).
+  - Shared `BackupHelper` with atomic Room `withTransaction` restore.
+  - Daily automatic backup via `WorkManager` (`GoogleDriveBackupWorker`) plus Backup Now, Restore, and Auto Backup controls in Settings.
+- **Background Cloud Sync Worker:** `CloudSyncWorker` runs periodically when Cloudflare sync is configured.
+- **Exact Alarm Permission Prompt:** Android 12+/14+ `canScheduleExactAlarms()` status card and direct Settings button in Reminder Management.
+- **Undo Task Delete:** Snackbar with Undo action after deleting a task.
+
+### Fixed
+- **CloudSyncManager Overwrite Bug:** Switched sync to **Pull-First + Hash/Dirty Tracking** so newer edits/deletes from Web UI or other devices are never overwritten by stale local records.
+- **CloudSync Delete Tombstones:** Local task, subtask, and category deletions are now queued and synced as soft deletes (`deletedAt`).
+- **Recurring Task Snooze Bug:** Snoozing a recurring reminder now schedules a one-time +10m alarm without overwriting the task's recurring `reminderTime`.
+- **Cloudflare Simplification:** Unified single-token BYOS architecture (removed obsolete `add-user.ps1`).
+
+---
+
 ## [1.1.0] — 2026-12-24
 ### Added
 - **Independent Responsive Home Screen Widgets (`Jetpack Glance 1.1.1`):**

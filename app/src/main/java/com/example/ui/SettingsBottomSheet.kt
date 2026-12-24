@@ -160,6 +160,142 @@ fun SettingsBottomSheet(
                 }
             }
 
+            // Card 2.5: Google Drive Backup & Restore
+            val isDriveBusy by viewModel.isDriveBusy.collectAsState()
+            val lastDriveBackupAt by viewModel.lastDriveBackupAt.collectAsState()
+            val isDriveAutoEnabled by viewModel.isDriveAutoBackupEnabled.collectAsState()
+            var pendingDriveAction by remember { mutableStateOf<String?>(null) }
+
+            val driveAuthLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.StartIntentSenderForResult()
+            ) { result ->
+                if (result.resultCode == android.app.Activity.RESULT_OK && result.data != null) {
+                    try {
+                        val authResult = com.google.android.gms.auth.api.identity.Identity
+                            .getAuthorizationClient(context)
+                            .getAuthorizationResultFromIntent(result.data)
+                        val token = authResult.accessToken
+                        if (!token.isNullOrBlank()) {
+                            when (pendingDriveAction) {
+                                "backup" -> viewModel.performDriveBackupWithToken(token)
+                                "restore" -> viewModel.performDriveRestoreWithToken(token)
+                            }
+                        }
+                    } catch (_: Exception) {
+                        android.widget.Toast.makeText(
+                            context,
+                            context.getString(R.string.gdrive_auth_failed),
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+                pendingDriveAction = null
+            }
+
+            val startDriveAction: (String) -> Unit = { action ->
+                pendingDriveAction = action
+                val req = com.example.util.GoogleDriveBackupManager.buildAuthorizationRequest()
+                com.google.android.gms.auth.api.identity.Identity
+                    .getAuthorizationClient(context)
+                    .authorize(req)
+                    .addOnSuccessListener { authResult ->
+                        if (authResult.hasResolution()) {
+                            val pi = authResult.pendingIntent
+                            if (pi != null) {
+                                val intentSenderReq = androidx.activity.result.IntentSenderRequest
+                                    .Builder(pi.intentSender)
+                                    .build()
+                                driveAuthLauncher.launch(intentSenderReq)
+                            }
+                        } else {
+                            val token = authResult.accessToken
+                            if (!token.isNullOrBlank()) {
+                                if (action == "backup") {
+                                    viewModel.performDriveBackupWithToken(token)
+                                } else {
+                                    viewModel.performDriveRestoreWithToken(token)
+                                }
+                            }
+                            pendingDriveAction = null
+                        }
+                    }
+                    .addOnFailureListener {
+                        pendingDriveAction = null
+                        android.widget.Toast.makeText(
+                            context,
+                            context.getString(R.string.gdrive_auth_failed),
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                    }
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .glassCard(shape = RoundedCornerShape(18.dp), isDarkTheme = isDarkTheme)
+            ) {
+                Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                    SettingsRow(
+                        icon = Icons.Rounded.Backup,
+                        title = stringResource(R.string.gdrive_backup_title),
+                        subtitle = if (lastDriveBackupAt > 0L) {
+                            stringResource(
+                                R.string.gdrive_last_backup_prefix,
+                                com.example.util.JalaliCalendar.formatShamsiDateShort(lastDriveBackupAt)
+                            )
+                        } else {
+                            stringResource(R.string.gdrive_backup_desc)
+                        },
+                        isDarkTheme = isDarkTheme,
+                        action = if (isDriveBusy) {
+                            {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        } else null,
+                        onClick = if (!isDriveBusy) ({ startDriveAction("backup") }) else null
+                    )
+
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        thickness = 0.5.dp,
+                        color = if (isDarkTheme) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.05f)
+                    )
+
+                    SettingsRow(
+                        icon = Icons.Rounded.Restore,
+                        title = stringResource(R.string.gdrive_restore_title),
+                        isDarkTheme = isDarkTheme,
+                        onClick = if (!isDriveBusy) ({ startDriveAction("restore") }) else null
+                    )
+
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        thickness = 0.5.dp,
+                        color = if (isDarkTheme) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.05f)
+                    )
+
+                    SettingsRow(
+                        icon = Icons.Rounded.Schedule,
+                        title = stringResource(R.string.gdrive_auto_backup),
+                        isDarkTheme = isDarkTheme,
+                        action = {
+                            Switch(
+                                checked = isDriveAutoEnabled,
+                                onCheckedChange = { enabled ->
+                                    viewModel.setDriveAutoBackupEnabled(enabled)
+                                    if (enabled) startDriveAction("backup")
+                                },
+                                modifier = Modifier.scale(0.85f)
+                            )
+                        }
+                    )
+                }
+            }
+
             // Card 3: Optional Cloud Sync (BYOS Cloudflare Worker)
             val isSyncingCloud by viewModel.isSyncingCloud.collectAsState()
             var syncUrl by remember { mutableStateOf(com.example.util.CloudSyncManager.getServerUrl(context)) }

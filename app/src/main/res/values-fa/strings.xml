@@ -72,4 +72,19 @@
     <string name="cloud_sync_success">همگام‌سازی با موفقیت انجام شد</string>
     <string name="cloud_sync_failed">خطا در همگام‌سازی. آدرس، توکن یا اینترنت را بررسی کنید.</string>
     <string name="cloud_sync_not_configured">ابتدا آدرس سرور و توکن را وارد کنید.</string>
+    <string name="gdrive_backup_title">بکاپ در Google Drive</string>
+    <string name="gdrive_backup_desc">ذخیره نسخه پشتیبان در گوگل درایو شخصی شما</string>
+    <string name="gdrive_restore_title">بازیابی از Google Drive</string>
+    <string name="gdrive_auto_backup">بکاپ خودکار روزانه (Drive)</string>
+    <string name="gdrive_last_backup_prefix">آخرین بکاپ: %1$s</string>
+    <string name="gdrive_backup_success">بکاپ با موفقیت در Google Drive ذخیره شد!</string>
+    <string name="gdrive_backup_failed">خطا در بکاپ گرفتن در Google Drive.</string>
+    <string name="gdrive_restore_success">داده‌ها از Google Drive بازیابی شدند!</string>
+    <string name="gdrive_restore_failed">خطا در بازیابی یا فایل بکاپ پیدا نشد.</string>
+    <string name="gdrive_auth_failed">اتصال به حساب گوگل لغو شد یا ناموفق بود.</string>
+    <string name="exact_alarm_permission_title">نیاز به مجوز آلارم دقیق</string>
+    <string name="exact_alarm_permission_desc">برای اجرای دقیق یادآورها، مجوز آلارم دقیق را در تنظیمات فعال کنید.</string>
+    <string name="exact_alarm_grant_button">باز کردن تنظیمات</string>
+    <string name="task_deleted_msg">تسک حذف شد</string>
+    <string name="undo">بازگردانی</string>
 </resources>

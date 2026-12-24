@@ -18,13 +18,17 @@ import kotlinx.coroutines.launch
 class ReminderReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
-        val taskId = intent.getIntExtra("taskId", -1)
+        val rawTaskId = intent.getIntExtra("taskId", -1)
+        val isSnoozeCopy = rawTaskId >= 100000
+        val taskId = if (isSnoozeCopy) rawTaskId - 100000 else rawTaskId
         val taskTitle = intent.getStringExtra("taskTitle") ?: context.getString(com.example.R.string.reminder_notification_title)
 
         if (taskId == -1) return
 
         showNotification(context, taskId, taskTitle)
         SoundManager.playAlert()
+
+        if (isSnoozeCopy) return
 
         val pendingResult = goAsync()
         val db = AppDatabase.getDatabase(context)

@@ -42,6 +42,7 @@ import com.example.util.JalaliCalendar
 import com.example.util.SoundManager
 import com.example.util.toPersianDigits
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -90,6 +91,10 @@ fun MainTodoScreen(
     }
 
     val onPlayTap = { SoundManager.playTap() }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+    val deletedMsg = stringResource(R.string.task_deleted_msg)
+    val undoLabel = stringResource(R.string.undo)
 
     if (isCategoryManagerShown) {
         CategoryManagerBottomSheet(
@@ -255,6 +260,7 @@ fun MainTodoScreen(
 
         Scaffold(
             containerColor = Color.Transparent,
+            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             topBar = {
                 TopAppBar(
                     title = {
@@ -385,7 +391,20 @@ fun MainTodoScreen(
                                                         isDarkTheme = isDarkTheme,
                                                         onToggleComplete = { viewModel.toggleTaskCompleted(task) },
                                                         onEdit = { taskToEdit = task; isAddTaskSheetShown = true },
-                                                        onDelete = { viewModel.deleteTask(task) },
+                                                        onDelete = {
+                                                            viewModel.deleteTask(task)
+                                                            coroutineScope.launch {
+                                                                snackbarHostState.currentSnackbarData?.dismiss()
+                                                                val res = snackbarHostState.showSnackbar(
+                                                                    message = deletedMsg,
+                                                                    actionLabel = undoLabel,
+                                                                    duration = SnackbarDuration.Short
+                                                                )
+                                                                if (res == SnackbarResult.ActionPerformed) {
+                                                                    viewModel.undoDeleteTask()
+                                                                }
+                                                            }
+                                                        },
                                                         onToggleSubtask = { sub -> viewModel.toggleSubtaskCompleted(sub) },
                                                         onDeleteSubtask = { sub -> viewModel.deleteSubtask(sub) }
                                                     )
@@ -424,7 +443,20 @@ fun MainTodoScreen(
                                         isDarkTheme = isDarkTheme,
                                         onToggleComplete = { viewModel.toggleTaskCompleted(task) },
                                         onEdit = { taskToEdit = task; isAddTaskSheetShown = true },
-                                        onDelete = { viewModel.deleteTask(task) },
+                                        onDelete = {
+                                            viewModel.deleteTask(task)
+                                            coroutineScope.launch {
+                                                snackbarHostState.currentSnackbarData?.dismiss()
+                                                val res = snackbarHostState.showSnackbar(
+                                                    message = deletedMsg,
+                                                    actionLabel = undoLabel,
+                                                    duration = SnackbarDuration.Short
+                                                )
+                                                if (res == SnackbarResult.ActionPerformed) {
+                                                    viewModel.undoDeleteTask()
+                                                }
+                                            }
+                                        },
                                         onToggleSubtask = { sub -> viewModel.toggleSubtaskCompleted(sub) },
                                         onDeleteSubtask = { sub -> viewModel.deleteSubtask(sub) }
                                     )
