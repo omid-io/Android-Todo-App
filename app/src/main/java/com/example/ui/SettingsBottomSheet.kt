@@ -239,10 +239,18 @@ fun SettingsBottomSheet(
                         icon = Icons.Rounded.Backup,
                         title = stringResource(R.string.gdrive_backup_title),
                         subtitle = if (lastDriveBackupAt > 0L) {
-                            stringResource(
-                                R.string.gdrive_last_backup_prefix,
+                            val effectiveDriveLang = if (appLanguage == "system") {
+                                java.util.Locale.getDefault().language
+                            } else {
+                                appLanguage
+                            }
+                            val formattedDriveDate = if (effectiveDriveLang == "fa") {
                                 com.example.util.JalaliCalendar.formatShamsiDateShort(lastDriveBackupAt)
-                            )
+                            } else {
+                                java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US)
+                                    .format(java.util.Date(lastDriveBackupAt))
+                            }
+                            stringResource(R.string.gdrive_last_backup_prefix, formattedDriveDate)
                         } else {
                             stringResource(R.string.gdrive_backup_desc)
                         },
@@ -304,12 +312,22 @@ fun SettingsBottomSheet(
             var showCloudPanel by remember { mutableStateOf(false) }
 
             val isCloudConfigured = cloudServerUrl.isNotBlank() && cloudApiToken.isNotBlank()
+            val effectiveCloudLang = if (appLanguage == "system") {
+                java.util.Locale.getDefault().language
+            } else {
+                appLanguage
+            }
             val cloudSubtitle = when {
                 isSyncingCloud -> stringResource(R.string.cloud_status_syncing)
-                isCloudConfigured && lastCloudSyncAt > 0L -> stringResource(
-                    R.string.cloud_row_connected_prefix,
-                    com.example.util.JalaliCalendar.formatShamsiDateShort(lastCloudSyncAt)
-                )
+                isCloudConfigured && lastCloudSyncAt > 0L -> {
+                    val formattedSyncDate = if (effectiveCloudLang == "fa") {
+                        com.example.util.JalaliCalendar.formatShamsiDateShort(lastCloudSyncAt)
+                    } else {
+                        java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US)
+                            .format(java.util.Date(lastCloudSyncAt))
+                    }
+                    stringResource(R.string.cloud_row_connected_prefix, formattedSyncDate)
+                }
                 isCloudConfigured -> stringResource(R.string.cloud_status_connected)
                 else -> stringResource(R.string.cloud_row_setup_hint)
             }

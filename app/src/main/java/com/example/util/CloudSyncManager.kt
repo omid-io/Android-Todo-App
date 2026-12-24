@@ -63,12 +63,13 @@ object CloudSyncManager {
     fun saveConfig(context: Context, serverUrl: String, apiToken: String) {
         val cleanUrl = serverUrl.trim().trimEnd('/')
         val cleanToken = apiToken.trim()
-        val prevUrl = getServerUrl(context)
-        val editor = prefs(context).edit()
+        val p = prefs(context)
+        val prevUrl = p.getString(KEY_SERVER_URL, "") ?: ""
+        val editor = p.edit()
             .putString(KEY_SERVER_URL, cleanUrl)
             .putString(KEY_API_TOKEN, cleanToken)
         if (prevUrl.isNotBlank() && prevUrl != cleanUrl) {
-            editor.putLong(KEY_LAST_SYNC, 0L)
+            clearSyncCache(p, editor)
         }
         editor.apply()
         if (isConfigured(context) && isAutoSyncEnabled(context)) {
@@ -79,12 +80,26 @@ object CloudSyncManager {
     }
 
     fun disconnect(context: Context) {
-        prefs(context).edit()
+        val p = prefs(context)
+        val editor = p.edit()
             .remove(KEY_SERVER_URL)
             .remove(KEY_API_TOKEN)
-            .remove(KEY_LAST_SYNC)
-            .apply()
+        clearSyncCache(p, editor)
+        editor.apply()
         CloudSyncWorker.cancel(context)
+    }
+
+    private fun clearSyncCache(
+        p: android.content.SharedPreferences,
+        editor: android.content.SharedPreferences.Editor
+    ) {
+        editor.remove(KEY_LAST_SYNC)
+            .remove(KEY_PENDING_DELETES)
+        for (key in p.all.keys) {
+            if (key.startsWith(KEY_HASH_PREFIX)) {
+                editor.remove(key)
+            }
+        }
     }
 
     fun isConfigured(context: Context): Boolean =
@@ -235,6 +250,11 @@ object CloudSyncManager {
 
                 if (deleted) {
                     if (existingLocalId != -1) {
+                        dao.getAllTasksList()
+                            .filter { it.categoryId == existingLocalId }
+                            .forEach { ReminderScheduler.cancel(context, it.id) }
+                        dao.deleteSubtasksByCategoryId(existingLocalId)
+                        dao.deleteTasksByCategoryId(existingLocalId)
                         dao.getCategoryById(existingLocalId)?.let { dao.deleteCategory(it) }
                     }
                 } else if (existingLocalId != -1) {

@@ -471,7 +471,7 @@ async function loadAll() {
 function render() {
   const sel = $("catSelect");
   const prev = sel.value;
-  sel.innerHTML = '<option value="uncategorized">دسته‌بندی نشده</option>' + state.categories.map(c => '<option value="' + c.syncId + '">' + escapeHtml(c.name) + '</option>').join("");
+  sel.innerHTML = '<option value="uncategorized">دسته‌بندی نشده</option>' + state.categories.map(c => '<option value="' + escapeHtml(c.syncId) + '">' + escapeHtml(c.name) + '</option>').join("");
   if (prev) sel.value = prev;
 
   const list = $("taskList");
@@ -482,7 +482,7 @@ function render() {
   if (!all.length) { list.innerHTML = '<p class="muted">کاری ثبت نشده است.</p>'; return; }
   list.innerHTML = all.map(t => {
     const c = catMap[t.categorySyncId];
-    const color = c ? c.colorHex : "#64748b";
+    const color = escapeHtml(c ? c.colorHex : "#64748b");
     const safeId = escapeHtml(t.syncId);
     return '<div class="task ' + (t.isCompleted ? 'done' : '') + '">' +
       '<input type="checkbox" ' + (t.isCompleted ? 'checked' : '') + ' data-toggle="' + safeId + '" />' +
@@ -530,11 +530,13 @@ $("refreshBtn").onclick = loadAll;
 
 function init() {
   if (location.hash && location.hash.startsWith("#token=")) {
-    const hashToken = decodeURIComponent(location.hash.slice(7)).trim();
-    if (hashToken) {
-      localStorage.setItem(LS_KEY, hashToken);
-      history.replaceState(null, "", location.pathname + location.search);
-    }
+    try {
+      const hashToken = decodeURIComponent(location.hash.slice(7)).trim();
+      if (hashToken) {
+        localStorage.setItem(LS_KEY, hashToken);
+        history.replaceState(null, "", location.pathname + location.search);
+      }
+    } catch (_) {}
   }
   if (getToken()) { $("authCard").classList.add("hidden"); $("appArea").classList.remove("hidden"); loadAll().catch(() => {}); }
   else { $("authCard").classList.remove("hidden"); $("appArea").classList.add("hidden"); }

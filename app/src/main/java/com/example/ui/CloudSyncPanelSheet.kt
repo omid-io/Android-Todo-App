@@ -101,7 +101,7 @@ fun CloudSyncPanelSheet(
         }
     }
 
-    // Consume incoming mytasks://sync?d=... deep link
+    // Consume incoming mytasks://sync?d=... deep link (sync is already triggered by MainActivity)
     LaunchedEffect(pendingIncoming) {
         pendingIncoming?.let { payload ->
             manualUrlInput = payload.serverUrl
@@ -110,7 +110,6 @@ fun CloudSyncPanelSheet(
             showEditConfig = false
             setupTab = 0
             viewModel.setIncomingSyncPayload(null)
-            viewModel.syncWithCloud(payload.serverUrl, payload.apiToken)
         }
     }
 
@@ -516,11 +515,24 @@ fun CloudSyncPanelSheet(
 
                             Button(
                                 onClick = {
-                                    val parsed = if (shareCodeInput.isNotBlank() && !showManualFields) {
-                                        SyncShareCodec.decode(shareCodeInput)
-                                    } else null
-                                    val targetUrl = parsed?.serverUrl ?: manualUrlInput
-                                    val targetToken = parsed?.apiToken ?: manualTokenInput
+                                    val targetUrl: String
+                                    val targetToken: String
+                                    if (showManualFields) {
+                                        targetUrl = manualUrlInput
+                                        targetToken = manualTokenInput
+                                    } else {
+                                        val parsed = SyncShareCodec.decode(shareCodeInput)
+                                        if (parsed == null) {
+                                            Toast.makeText(
+                                                context,
+                                                context.getString(R.string.cloud_invalid_share_code),
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                            return@Button
+                                        }
+                                        targetUrl = parsed.serverUrl
+                                        targetToken = parsed.apiToken
+                                    }
                                     if (targetUrl.isBlank() || targetToken.isBlank()) {
                                         Toast.makeText(
                                             context,

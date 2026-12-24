@@ -49,6 +49,16 @@ class TodoRepository(
     }
 
     suspend fun deleteCategory(category: Category) {
+        val catTasks = todoDao.getAllTasksList().filter { it.categoryId == category.id }
+        val catTaskIds = catTasks.map { it.id }.toSet()
+        val catSubs = todoDao.getAllSubtasksList().filter { it.taskId in catTaskIds }
+        for (sub in catSubs) {
+            CloudSyncManager.recordSubtaskDeleted(context, sub.id)
+        }
+        for (t in catTasks) {
+            CloudSyncManager.recordTaskDeleted(context, t.id)
+            ReminderScheduler.cancel(context, t.id)
+        }
         CloudSyncManager.recordCategoryDeleted(context, category.id)
         todoDao.deleteSubtasksByCategoryId(category.id)
         todoDao.deleteTasksByCategoryId(category.id)
@@ -103,6 +113,10 @@ class TodoRepository(
     }
 
     suspend fun deleteTask(task: Task) {
+        val taskSubs = todoDao.getAllSubtasksList().filter { it.taskId == task.id }
+        for (sub in taskSubs) {
+            CloudSyncManager.recordSubtaskDeleted(context, sub.id)
+        }
         CloudSyncManager.recordTaskDeleted(context, task.id)
         todoDao.deleteTask(task)
         todoDao.deleteSubtasksByTaskId(task.id)
