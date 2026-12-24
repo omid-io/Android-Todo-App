@@ -91,7 +91,7 @@ fun ReminderManagementScreen(
                 val context = androidx.compose.ui.platform.LocalContext.current
                 val needsExactAlarmPermission = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
                     val am = context.getSystemService(android.content.Context.ALARM_SERVICE) as android.app.AlarmManager
-                    !am.canScheduleExactAlarms()
+                    am.canScheduleExactAlarms() == false
                 } else {
                     false
                 }
