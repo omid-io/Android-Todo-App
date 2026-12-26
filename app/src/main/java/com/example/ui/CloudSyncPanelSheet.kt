@@ -41,6 +41,11 @@ import kotlinx.coroutines.launch
 private const val DEPLOY_TO_CF_URL =
     "https://deploy.workers.cloudflare.com/?url=https://github.com/omid-io/Android-Todo-App/tree/main/cloudflare-sync"
 
+private const val CF_PREFILLED_TOKEN_URL =
+    "https://dash.cloudflare.com/profile/api-tokens" +
+        "?permissionGroupKeys=%5B%7B%22key%22%3A%22workers_scripts%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22d1%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22account_settings%22%2C%22type%22%3A%22read%22%7D%5D" +
+        "&accountId=*&zoneId=all&name=MyTasks+Cloud+Sync"
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CloudSyncPanelSheet(
@@ -560,130 +565,222 @@ fun CloudSyncPanelSheet(
                         }
                     }
                 } else {
-                    // Self-host setup directly on Android
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .glassCard(shape = RoundedCornerShape(18.dp), isDarkTheme = isDarkTheme)
+                    // Self-host setup directly on Android (Zero GitHub, dead-simple 2-step flow)
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Text(
-                                text = stringResource(R.string.cloud_deploy_btn_title),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = textPrimary
-                            )
-                            Text(
-                                text = stringResource(R.string.cloud_deploy_btn_desc),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = textMuted
-                            )
+                        // Optional OAuth PKCE button when CLIENT_ID is registered
+                        if (BuildConfig.CLOUDFLARE_OAUTH_CLIENT_ID.isNotBlank()) {
                             Button(
                                 onClick = {
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(DEPLOY_TO_CF_URL)))
+                                    val authUrl = CloudflareAutoProvisioner.buildOAuthAuthorizationUrl(
+                                        context,
+                                        BuildConfig.CLOUDFLARE_OAUTH_CLIENT_ID
+                                    )
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(authUrl)))
                                 },
-                                shape = RoundedCornerShape(12.dp),
+                                enabled = !isProvisioning,
+                                shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Icon(Icons.Rounded.RocketLaunch, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Rounded.VerifiedUser, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(stringResource(R.string.cloud_deploy_button), fontWeight = FontWeight.Bold)
+                                Text(stringResource(R.string.cloud_oauth_connect), fontWeight = FontWeight.Bold)
                             }
+                        }
 
-                            HorizontalDivider(
-                                thickness = 0.5.dp,
-                                color = if (isDarkTheme) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.08f)
-                            )
-
-                            // Optional OAuth PKCE button when CLIENT_ID is registered
-                            if (BuildConfig.CLOUDFLARE_OAUTH_CLIENT_ID.isNotBlank()) {
+                        // Step 1: Pre-filled API Token URL (No GitHub, no manual permissions)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .glassCard(shape = RoundedCornerShape(18.dp), isDarkTheme = isDarkTheme)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(24.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "1",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                    Text(
+                                        text = stringResource(R.string.cloud_deploy_btn_title),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = textPrimary
+                                    )
+                                }
+                                Text(
+                                    text = stringResource(R.string.cloud_deploy_btn_desc),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = textMuted
+                                )
                                 OutlinedButton(
                                     onClick = {
-                                        val authUrl = CloudflareAutoProvisioner.buildOAuthAuthorizationUrl(
-                                            context,
-                                            BuildConfig.CLOUDFLARE_OAUTH_CLIENT_ID
-                                        )
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(authUrl)))
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(CF_PREFILLED_TOKEN_URL)))
                                     },
-                                    enabled = !isProvisioning,
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Icon(Icons.Rounded.VerifiedUser, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Rounded.Key, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text(stringResource(R.string.cloud_oauth_connect))
+                                    Text(stringResource(R.string.cloud_deploy_button), fontWeight = FontWeight.Bold)
                                 }
                             }
+                        }
 
-                            // Auto-provisioner via Cloudflare API Token (also detects existing setup!)
-                            Text(
-                                text = stringResource(R.string.cloud_auto_token_title),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = textPrimary
-                            )
-                            Text(
-                                text = stringResource(R.string.cloud_auto_token_desc),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = textMuted
-                            )
-                            OutlinedTextField(
-                                value = cfTokenInput,
-                                onValueChange = { cfTokenInput = it },
-                                label = { Text(stringResource(R.string.cloud_cf_token_label), fontSize = 11.sp) },
-                                singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            if (!provisionError.isNullOrBlank()) {
-                                Text(provisionError!!, fontSize = 11.sp, color = statusRed)
-                            }
-                            OutlinedButton(
-                                onClick = {
-                                    val tok = cfTokenInput.trim()
-                                    if (tok.isBlank()) return@OutlinedButton
-                                    isProvisioning = true
-                                    provisionError = null
-                                    activeCfToken = tok
-                                    scope.launch {
-                                        val discoverRes = CloudflareAutoProvisioner.discoverExistingSetup(tok)
-                                        if (discoverRes.isFailure) {
-                                            isProvisioning = false
-                                            provisionError = discoverRes.exceptionOrNull()?.message
-                                            return@launch
-                                        }
-                                        val found = discoverRes.getOrThrow()
-                                        if (found.workerExists || found.databaseId != null) {
-                                            isProvisioning = false
-                                            existingSetupDialog = found
-                                        } else {
-                                            val provRes = CloudflareAutoProvisioner.provisionOrUpdate(context, tok, found)
-                                            isProvisioning = false
-                                            if (provRes.isSuccess) {
-                                                val info = provRes.getOrThrow()
-                                                viewModel.applyProvisionedCloudSync(info.serverUrl, info.apiToken)
-                                                showEditConfig = false
+                        // Step 2: 1-tap Paste + automatic provision & connect
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .glassCard(shape = RoundedCornerShape(18.dp), isDarkTheme = isDarkTheme)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(24.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "2",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                    Text(
+                                        text = stringResource(R.string.cloud_auto_token_title),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = textPrimary
+                                    )
+                                }
+                                Text(
+                                    text = stringResource(R.string.cloud_auto_token_desc),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = textMuted
+                                )
+                                OutlinedTextField(
+                                    value = cfTokenInput,
+                                    onValueChange = { cfTokenInput = it },
+                                    label = { Text(stringResource(R.string.cloud_cf_token_label), fontSize = 11.sp) },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(12.dp),
+                                    trailingIcon = {
+                                        IconButton(onClick = {
+                                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                            val pasted = cm.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim().orEmpty()
+                                            if (pasted.isNotBlank()) {
+                                                cfTokenInput = pasted
                                             } else {
-                                                provisionError = provRes.exceptionOrNull()?.message
+                                                Toast.makeText(
+                                                    context,
+                                                    context.getString(R.string.cloud_clipboard_empty),
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
+                                        }) {
+                                            Icon(
+                                                Icons.Rounded.ContentPaste,
+                                                contentDescription = stringResource(R.string.cloud_paste_btn),
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                if (!provisionError.isNullOrBlank()) {
+                                    Text(provisionError!!, fontSize = 11.sp, color = statusRed)
+                                }
+                                Button(
+                                    onClick = {
+                                        val tok = cfTokenInput.trim()
+                                        if (tok.isBlank()) return@Button
+                                        isProvisioning = true
+                                        provisionError = null
+                                        activeCfToken = tok
+                                        scope.launch {
+                                            val discoverRes = CloudflareAutoProvisioner.discoverExistingSetup(tok)
+                                            if (discoverRes.isFailure) {
+                                                isProvisioning = false
+                                                provisionError = discoverRes.exceptionOrNull()?.message
+                                                return@launch
+                                            }
+                                            val found = discoverRes.getOrThrow()
+                                            if (found.workerExists || found.databaseId != null) {
+                                                isProvisioning = false
+                                                existingSetupDialog = found
+                                            } else {
+                                                val provRes = CloudflareAutoProvisioner.provisionOrUpdate(context, tok, found)
+                                                isProvisioning = false
+                                                if (provRes.isSuccess) {
+                                                    val info = provRes.getOrThrow()
+                                                    viewModel.applyProvisionedCloudSync(info.serverUrl, info.apiToken)
+                                                    showEditConfig = false
+                                                } else {
+                                                    provisionError = provRes.exceptionOrNull()?.message
+                                                }
                                             }
                                         }
+                                    },
+                                    enabled = !isProvisioning && cfTokenInput.isNotBlank(),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    if (isProvisioning) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(16.dp),
+                                            strokeWidth = 2.dp,
+                                            color = Color.White
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(stringResource(R.string.cloud_auto_setting_up), fontWeight = FontWeight.Bold)
+                                    } else {
+                                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(stringResource(R.string.cloud_auto_setup_btn), fontWeight = FontWeight.Bold)
                                     }
-                                },
-                                enabled = !isProvisioning && cfTokenInput.isNotBlank(),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                if (isProvisioning) {
-                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                                } else {
-                                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(stringResource(R.string.cloud_auto_setup_btn), fontWeight = FontWeight.Bold)
                                 }
                             }
+                        }
+
+                        // Subtle advanced fallback for users who specifically want Git-based deploy
+                        TextButton(
+                            onClick = {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(DEPLOY_TO_CF_URL)))
+                            },
+                            modifier = Modifier.align(Alignment.CenterHorizontally)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.cloud_advanced_github_deploy),
+                                fontSize = 11.sp,
+                                color = textMuted
+                            )
                         }
                     }
                 }
