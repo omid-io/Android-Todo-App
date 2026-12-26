@@ -347,12 +347,19 @@ fun CloudSyncPanelSheet(
                                 } else {
                                     Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text(stringResource(R.string.cloud_sync_now), fontWeight = FontWeight.Bold)
+                                    Text(
+                                        text = stringResource(R.string.cloud_sync_now),
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                             }
                             OutlinedButton(
                                 onClick = {
-                                    val webUrl = "$serverUrl/#token=${Uri.encode(apiToken)}"
+                                    val langParam = if (effectiveLang == "fa") "fa" else "en"
+                                    val webUrl = "$serverUrl/?lang=$langParam#token=${Uri.encode(apiToken)}"
                                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(webUrl)))
                                 },
                                 shape = RoundedCornerShape(12.dp),
@@ -360,7 +367,13 @@ fun CloudSyncPanelSheet(
                             ) {
                                 Icon(Icons.Rounded.OpenInBrowser, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(stringResource(R.string.cloud_open_web_ui), fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = stringResource(R.string.cloud_open_web_ui),
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }
@@ -396,6 +409,23 @@ fun CloudSyncPanelSheet(
                             subtitle = stringResource(R.string.cloud_share_family_desc),
                             isDarkTheme = isDarkTheme,
                             onClick = { showQrDialog = true }
+                        )
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            thickness = 0.5.dp,
+                            color = if (isDarkTheme) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.05f)
+                        )
+                        SettingsRow(
+                            icon = Icons.Rounded.Link,
+                            title = stringResource(R.string.cloud_copy_web_link_title),
+                            subtitle = stringResource(R.string.cloud_copy_web_link_desc),
+                            isDarkTheme = isDarkTheme,
+                            onClick = {
+                                val langParam = if (effectiveLang == "fa") "fa" else "en"
+                                val webUrl = "$serverUrl/?lang=$langParam#token=${Uri.encode(apiToken)}"
+                                copyToClipboard(context, "MyTasks Web Link", webUrl)
+                                Toast.makeText(context, context.getString(R.string.cloud_web_link_copied), Toast.LENGTH_SHORT).show()
+                            }
                         )
                         HorizontalDivider(
                             modifier = Modifier.padding(horizontal = 16.dp),

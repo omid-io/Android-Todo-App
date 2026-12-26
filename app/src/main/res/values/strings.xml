@@ -100,6 +100,9 @@
     <string name="cloud_stat_tasks">Tasks</string>
     <string name="cloud_stat_subtasks">Subtasks</string>
     <string name="cloud_open_web_ui">Open Web UI</string>
+    <string name="cloud_copy_web_link_title">Copy Web Login Link</string>
+    <string name="cloud_copy_web_link_desc">Open on any PC without typing the long token</string>
+    <string name="cloud_web_link_copied">Web login link copied</string>
     <string name="cloud_auto_sync_toggle">Auto sync every 30 min</string>
     <string name="cloud_share_family_title">Share with Family (QR &amp; Code)</string>
     <string name="cloud_share_family_desc">Connect other phones with one tap</string>

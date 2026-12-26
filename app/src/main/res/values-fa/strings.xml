@@ -68,7 +68,7 @@
     <string name="cloud_sync_desc">اتصال اختیاری به Worker شخصی با توکن اختصاصی</string>
     <string name="cloud_sync_url_label">آدرس سرور Worker</string>
     <string name="cloud_sync_token_label">توکن دسترسی (Token)</string>
-    <string name="cloud_sync_now">همگام‌سازی اکنون</string>
+    <string name="cloud_sync_now">همگام‌سازی</string>
     <string name="cloud_sync_success">همگام‌سازی با موفقیت انجام شد</string>
     <string name="cloud_sync_failed">خطا در همگام‌سازی. آدرس، توکن یا اینترنت را بررسی کنید.</string>
     <string name="cloud_sync_not_configured">ابتدا آدرس سرور و توکن را وارد کنید.</string>
@@ -100,6 +100,9 @@
     <string name="cloud_stat_tasks">تسک‌ها</string>
     <string name="cloud_stat_subtasks">زیرتسک‌ها</string>
     <string name="cloud_open_web_ui">باز کردن وب</string>
+    <string name="cloud_copy_web_link_title">کپی لینک ورود وب</string>
+    <string name="cloud_copy_web_link_desc">باز کردن سریع در کامپیوتر بدون تایپ توکن بلند</string>
+    <string name="cloud_web_link_copied">لینک ورود وب کپی شد</string>
     <string name="cloud_auto_sync_toggle">همگام‌سازی خودکار هر ۳۰ دقیقه</string>
     <string name="cloud_share_family_title">اشتراک‌گذاری با خانواده (QR و کد)</string>
     <string name="cloud_share_family_desc">اتصال گوشی‌های دیگر فقط با یک کد</string>
