@@ -81,7 +81,7 @@ fun CloudSyncPanelSheet(
     var showQrDialog by remember { mutableStateOf(false) }
     var showDisconnectDialog by remember { mutableStateOf(false) }
     var showEditConfig by remember { mutableStateOf(false) }
-    var showWebPinDialog by remember { mutableStateOf(false) }
+    var isEditingWebPin by remember { mutableStateOf(false) }
     var webPinInput by remember { mutableStateOf("") }
 
     // Auto-provisioner state
@@ -436,35 +436,149 @@ fun CloudSyncPanelSheet(
                             thickness = 0.5.dp,
                             color = if (isDarkTheme) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.05f)
                         )
-                        SettingsRow(
-                            icon = Icons.Rounded.Pin,
-                            title = stringResource(R.string.cloud_web_pin_title),
-                            subtitle = when {
-                                webPin.isBlank() -> stringResource(R.string.cloud_web_pin_pending_gen)
-                                webPinDirty -> "$webPin · ${stringResource(R.string.cloud_web_pin_sync_needed)}"
-                                else -> webPin
-                            },
-                            isDarkTheme = isDarkTheme,
-                            onClick = {
-                                webPinInput = webPin.ifBlank { com.example.util.CloudSyncManager.generateWebPin() }
-                                showWebPinDialog = true
-                            },
-                            action = {
-                                if (webPin.isNotBlank()) {
-                                    IconButton(onClick = {
-                                        copyToClipboard(context, "MyTasks Web PIN", webPin)
-                                        Toast.makeText(context, context.getString(R.string.cloud_web_pin_copied), Toast.LENGTH_SHORT).show()
-                                    }) {
+                        // Inline Web Login PIN (no modal: PIN + Copy + Dice + Edit right here)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Pin,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = stringResource(R.string.cloud_web_pin_title),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = when {
+                                            webPin.isBlank() -> stringResource(R.string.cloud_web_pin_pending_gen)
+                                            webPinDirty -> "$webPin · ${stringResource(R.string.cloud_web_pin_sync_needed)}"
+                                            else -> webPin
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = if (webPin.isNotBlank()) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (webPin.isNotBlank()) MaterialTheme.colorScheme.primary else textMuted,
+                                        letterSpacing = if (webPin.isNotBlank()) 1.5.sp else 0.sp,
+                                        maxLines = 1
+                                    )
+                                }
+                                if (!isEditingWebPin) {
+                                    if (webPin.isNotBlank()) {
+                                        IconButton(
+                                            onClick = {
+                                                copyToClipboard(context, "MyTasks Web PIN", webPin)
+                                                Toast.makeText(context, context.getString(R.string.cloud_web_pin_copied), Toast.LENGTH_SHORT).show()
+                                            },
+                                            modifier = Modifier.size(34.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Rounded.ContentCopy,
+                                                contentDescription = stringResource(R.string.cloud_copy_code),
+                                                modifier = Modifier.size(18.dp),
+                                                tint = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            val rnd = com.example.util.CloudSyncManager.generateWebPin()
+                                            viewModel.setCloudWebPin(rnd)
+                                        },
+                                        modifier = Modifier.size(34.dp)
+                                    ) {
                                         Icon(
-                                            Icons.Rounded.ContentCopy,
-                                            contentDescription = null,
+                                            Icons.Rounded.Casino,
+                                            contentDescription = stringResource(R.string.cloud_web_pin_random),
                                             modifier = Modifier.size(18.dp),
                                             tint = MaterialTheme.colorScheme.primary
                                         )
                                     }
+                                    IconButton(
+                                        onClick = {
+                                            webPinInput = webPin.ifBlank { com.example.util.CloudSyncManager.generateWebPin() }
+                                            isEditingWebPin = true
+                                        },
+                                        modifier = Modifier.size(34.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.Edit,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                            tint = textMuted
+                                        )
+                                    }
                                 }
                             }
-                        )
+                            if (isEditingWebPin) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    OutlinedTextField(
+                                        value = webPinInput,
+                                        onValueChange = { webPinInput = it.take(32) },
+                                        label = { Text(stringResource(R.string.cloud_web_pin_input_label), fontSize = 11.sp) },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    IconButton(
+                                        onClick = {
+                                            webPinInput = com.example.util.CloudSyncManager.generateWebPin()
+                                        }
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.Casino,
+                                            contentDescription = stringResource(R.string.cloud_web_pin_random),
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                    IconButton(
+                                        enabled = webPinInput.trim().length >= 4,
+                                        onClick = {
+                                            viewModel.setCloudWebPin(webPinInput.trim())
+                                            isEditingWebPin = false
+                                        }
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.Check,
+                                            contentDescription = stringResource(R.string.cloud_web_pin_save_sync),
+                                            tint = if (webPinInput.trim().length >= 4) statusGreen else textMuted
+                                        )
+                                    }
+                                    IconButton(onClick = { isEditingWebPin = false }) {
+                                        Icon(
+                                            Icons.Rounded.Close,
+                                            contentDescription = stringResource(R.string.cancel),
+                                            tint = textMuted
+                                        )
+                                    }
+                                }
+                            }
+                        }
                         HorizontalDivider(
                             modifier = Modifier.padding(horizontal = 16.dp),
                             thickness = 0.5.dp,
@@ -995,58 +1109,6 @@ fun CloudSyncPanelSheet(
             confirmButton = {
                 TextButton(onClick = { showQrDialog = false }) {
                     Text(stringResource(R.string.cloud_close))
-                }
-            }
-        )
-    }
-
-    // Web PIN edit / regenerate dialog
-    if (showWebPinDialog) {
-        AlertDialog(
-            onDismissRequest = { showWebPinDialog = false },
-            title = { Text(stringResource(R.string.cloud_web_pin_title), fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = stringResource(R.string.cloud_web_pin_dialog_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = textMuted
-                    )
-                    OutlinedTextField(
-                        value = webPinInput,
-                        onValueChange = { webPinInput = it.take(32) },
-                        label = { Text(stringResource(R.string.cloud_web_pin_input_label), fontSize = 11.sp) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        trailingIcon = {
-                            IconButton(onClick = {
-                                webPinInput = com.example.util.CloudSyncManager.generateWebPin()
-                            }) {
-                                Icon(
-                                    Icons.Rounded.Casino,
-                                    contentDescription = stringResource(R.string.cloud_web_pin_random),
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    enabled = webPinInput.trim().length >= 4,
-                    onClick = {
-                        viewModel.setCloudWebPin(webPinInput.trim())
-                        showWebPinDialog = false
-                    }
-                ) {
-                    Text(stringResource(R.string.cloud_web_pin_save_sync))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showWebPinDialog = false }) {
-                    Text(stringResource(R.string.cancel))
                 }
             }
         )
