@@ -35,6 +35,8 @@ object CloudSyncManager {
     private const val KEY_SUB_MAP_PREFIX = "sub_sync_"
     private const val KEY_HASH_PREFIX = "hash_"
     private const val KEY_PENDING_DELETES = "pending_deletes_json"
+    private const val KEY_WEB_PIN = "web_pin"
+    private const val KEY_WEB_PIN_DIRTY = "web_pin_dirty"
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -47,6 +49,55 @@ object CloudSyncManager {
 
     fun getLastSyncAt(context: Context): Long =
         prefs(context).getLong(KEY_LAST_SYNC, 0L)
+
+    fun getWebPin(context: Context): String =
+        prefs(context).getString(KEY_WEB_PIN, "") ?: ""
+
+    fun isWebPinDirty(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_WEB_PIN_DIRTY, false)
+
+    fun generateWebPin(): String =
+        (java.security.SecureRandom().nextInt(900000) + 100000).toString()
+
+    fun setWebPin(context: Context, pin: String) {
+        val clean = pin.trim()
+        prefs(context).edit()
+            .putString(KEY_WEB_PIN, clean)
+            .putBoolean(KEY_WEB_PIN_DIRTY, clean.length >= 4)
+            .apply()
+    }
+
+    fun ensureWebPin(context: Context): String {
+        val existing = getWebPin(context)
+        if (existing.length >= 4) return existing
+        val generated = generateWebPin()
+        setWebPin(context, generated)
+        return generated
+    }
+
+    suspend fun pushWebPinIfNeeded(
+        context: Context,
+        serverUrl: String = getServerUrl(context),
+        apiToken: String = getApiToken(context)
+    ): Result<Boolean> = withContext(Dispatchers.IO) {
+        val pin = getWebPin(context)
+        if (!isWebPinDirty(context) || pin.length < 4) {
+            return@withContext Result.success(false)
+        }
+        val cleanUrl = serverUrl.trim().trimEnd('/')
+        val cleanToken = apiToken.trim()
+        if (!cleanUrl.startsWith("http") || cleanToken.isBlank()) {
+            return@withContext Result.success(false)
+        }
+        try {
+            val payload = JSONObject().put("password", pin).toString()
+            postJson("$cleanUrl/api/auth/set-password", cleanToken, payload)
+            prefs(context).edit().putBoolean(KEY_WEB_PIN_DIRTY, false).apply()
+            Result.success(true)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
 
     fun isAutoSyncEnabled(context: Context): Boolean =
         prefs(context).getBoolean(KEY_AUTO_SYNC_ENABLED, true)
@@ -84,6 +135,8 @@ object CloudSyncManager {
         val editor = p.edit()
             .remove(KEY_SERVER_URL)
             .remove(KEY_API_TOKEN)
+            .remove(KEY_WEB_PIN)
+            .remove(KEY_WEB_PIN_DIRTY)
         clearSyncCache(p, editor)
         editor.apply()
         CloudSyncWorker.cancel(context)

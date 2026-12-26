@@ -58,6 +58,8 @@ fun CloudSyncPanelSheet(
     val appLanguage by viewModel.appLanguage.collectAsState()
     val serverUrl by viewModel.cloudServerUrl.collectAsState()
     val apiToken by viewModel.cloudApiToken.collectAsState()
+    val webPin by viewModel.cloudWebPin.collectAsState()
+    val webPinDirty by viewModel.cloudWebPinDirty.collectAsState()
     val isSyncing by viewModel.isSyncingCloud.collectAsState()
     val lastSyncAt by viewModel.lastCloudSyncAt.collectAsState()
     val isAutoSync by viewModel.isCloudAutoSyncEnabled.collectAsState()
@@ -79,6 +81,8 @@ fun CloudSyncPanelSheet(
     var showQrDialog by remember { mutableStateOf(false) }
     var showDisconnectDialog by remember { mutableStateOf(false) }
     var showEditConfig by remember { mutableStateOf(false) }
+    var showWebPinDialog by remember { mutableStateOf(false) }
+    var webPinInput by remember { mutableStateOf("") }
 
     // Auto-provisioner state
     var cfTokenInput by remember { mutableStateOf("") }
@@ -425,6 +429,40 @@ fun CloudSyncPanelSheet(
                                 val webUrl = "$serverUrl/?lang=$langParam#token=${Uri.encode(apiToken)}"
                                 copyToClipboard(context, "MyTasks Web Link", webUrl)
                                 Toast.makeText(context, context.getString(R.string.cloud_web_link_copied), Toast.LENGTH_SHORT).show()
+                            }
+                        )
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            thickness = 0.5.dp,
+                            color = if (isDarkTheme) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.05f)
+                        )
+                        SettingsRow(
+                            icon = Icons.Rounded.Pin,
+                            title = stringResource(R.string.cloud_web_pin_title),
+                            subtitle = when {
+                                webPin.isBlank() -> stringResource(R.string.cloud_web_pin_pending_gen)
+                                webPinDirty -> "$webPin · ${stringResource(R.string.cloud_web_pin_sync_needed)}"
+                                else -> webPin
+                            },
+                            isDarkTheme = isDarkTheme,
+                            onClick = {
+                                webPinInput = webPin.ifBlank { com.example.util.CloudSyncManager.generateWebPin() }
+                                showWebPinDialog = true
+                            },
+                            action = {
+                                if (webPin.isNotBlank()) {
+                                    IconButton(onClick = {
+                                        copyToClipboard(context, "MyTasks Web PIN", webPin)
+                                        Toast.makeText(context, context.getString(R.string.cloud_web_pin_copied), Toast.LENGTH_SHORT).show()
+                                    }) {
+                                        Icon(
+                                            Icons.Rounded.ContentCopy,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
                             }
                         )
                         HorizontalDivider(
@@ -957,6 +995,58 @@ fun CloudSyncPanelSheet(
             confirmButton = {
                 TextButton(onClick = { showQrDialog = false }) {
                     Text(stringResource(R.string.cloud_close))
+                }
+            }
+        )
+    }
+
+    // Web PIN edit / regenerate dialog
+    if (showWebPinDialog) {
+        AlertDialog(
+            onDismissRequest = { showWebPinDialog = false },
+            title = { Text(stringResource(R.string.cloud_web_pin_title), fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = stringResource(R.string.cloud_web_pin_dialog_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = textMuted
+                    )
+                    OutlinedTextField(
+                        value = webPinInput,
+                        onValueChange = { webPinInput = it.take(32) },
+                        label = { Text(stringResource(R.string.cloud_web_pin_input_label), fontSize = 11.sp) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        trailingIcon = {
+                            IconButton(onClick = {
+                                webPinInput = com.example.util.CloudSyncManager.generateWebPin()
+                            }) {
+                                Icon(
+                                    Icons.Rounded.Casino,
+                                    contentDescription = stringResource(R.string.cloud_web_pin_random),
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = webPinInput.trim().length >= 4,
+                    onClick = {
+                        viewModel.setCloudWebPin(webPinInput.trim())
+                        showWebPinDialog = false
+                    }
+                ) {
+                    Text(stringResource(R.string.cloud_web_pin_save_sync))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showWebPinDialog = false }) {
+                    Text(stringResource(R.string.cancel))
                 }
             }
         )

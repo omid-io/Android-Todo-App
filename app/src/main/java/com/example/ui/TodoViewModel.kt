@@ -371,6 +371,12 @@ class TodoViewModel(application: Application) : AndroidViewModel(application) {
     private val _cloudApiToken = MutableStateFlow(com.example.util.CloudSyncManager.getApiToken(application))
     val cloudApiToken: StateFlow<String> = _cloudApiToken.asStateFlow()
 
+    private val _cloudWebPin = MutableStateFlow(com.example.util.CloudSyncManager.getWebPin(application))
+    val cloudWebPin: StateFlow<String> = _cloudWebPin.asStateFlow()
+
+    private val _cloudWebPinDirty = MutableStateFlow(com.example.util.CloudSyncManager.isWebPinDirty(application))
+    val cloudWebPinDirty: StateFlow<Boolean> = _cloudWebPinDirty.asStateFlow()
+
     private val _lastCloudSyncAt = MutableStateFlow(com.example.util.CloudSyncManager.getLastSyncAt(application))
     val lastCloudSyncAt: StateFlow<Long> = _lastCloudSyncAt.asStateFlow()
 
@@ -408,6 +414,8 @@ class TodoViewModel(application: Application) : AndroidViewModel(application) {
         com.example.util.CloudSyncManager.disconnect(app)
         _cloudServerUrl.value = ""
         _cloudApiToken.value = ""
+        _cloudWebPin.value = ""
+        _cloudWebPinDirty.value = false
         _lastCloudSyncAt.value = 0L
         _cloudServerInfo.value = null
         _cloudLastError.value = null
@@ -424,6 +432,26 @@ class TodoViewModel(application: Application) : AndroidViewModel(application) {
                 _cloudLastError.value = null
             } else {
                 _cloudLastError.value = res.exceptionOrNull()?.message
+            }
+        }
+    }
+
+    fun setCloudWebPin(pin: String) {
+        val app = getApplication<Application>()
+        val clean = pin.trim()
+        if (clean.length < 4) return
+        com.example.util.CloudSyncManager.setWebPin(app, clean)
+        _cloudWebPin.value = clean
+        _cloudWebPinDirty.value = true
+        if (com.example.util.CloudSyncManager.isConfigured(app)) {
+            viewModelScope.launch {
+                val res = com.example.util.CloudSyncManager.pushWebPinIfNeeded(app)
+                if (res.isSuccess) {
+                    _cloudWebPinDirty.value = com.example.util.CloudSyncManager.isWebPinDirty(app)
+                    Toast.makeText(app, app.getString(R.string.cloud_web_pin_saved_synced), Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(app, app.getString(R.string.cloud_web_pin_saved_pending), Toast.LENGTH_SHORT).show()
+                }
             }
         }
     }
@@ -451,9 +479,14 @@ class TodoViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
             com.example.util.CloudSyncManager.saveConfig(app, cleanUrl, cleanToken)
+            val pin = com.example.util.CloudSyncManager.ensureWebPin(app)
+            _cloudWebPin.value = pin
             _cloudServerUrl.value = cleanUrl
             _cloudApiToken.value = cleanToken
             _cloudServerInfo.value = testRes.getOrNull()
+
+            com.example.util.CloudSyncManager.pushWebPinIfNeeded(app, cleanUrl, cleanToken)
+            _cloudWebPinDirty.value = com.example.util.CloudSyncManager.isWebPinDirty(app)
 
             val result = com.example.util.CloudSyncManager.syncNow(app)
             _isSyncingCloud.value = false
@@ -473,6 +506,10 @@ class TodoViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun applyProvisionedCloudSync(serverUrl: String, apiToken: String) {
+        val app = getApplication<Application>()
+        val pin = com.example.util.CloudSyncManager.ensureWebPin(app)
+        _cloudWebPin.value = pin
+        _cloudWebPinDirty.value = com.example.util.CloudSyncManager.isWebPinDirty(app)
         syncWithCloud(serverUrl, apiToken)
     }
 

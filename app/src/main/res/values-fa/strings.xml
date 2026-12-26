@@ -103,6 +103,16 @@
     <string name="cloud_copy_web_link_title">کپی لینک ورود وب</string>
     <string name="cloud_copy_web_link_desc">باز کردن سریع در کامپیوتر بدون تایپ توکن بلند</string>
     <string name="cloud_web_link_copied">لینک ورود وب کپی شد</string>
+    <string name="cloud_web_pin_title">رمز ۶ رقمی وب</string>
+    <string name="cloud_web_pin_pending_gen">با زدن همگام‌سازی ساخته می‌شود</string>
+    <string name="cloud_web_pin_sync_needed">در انتظار همگام‌سازی</string>
+    <string name="cloud_web_pin_copied">رمز وب کپی شد</string>
+    <string name="cloud_web_pin_dialog_desc">با این رمز کوتاه روی هر مرورگر کامپیوتر وارد شوید. با تغییر دادن آن، روی کلادفلر هم خودکار آپدیت می‌شود.</string>
+    <string name="cloud_web_pin_input_label">پین / رمز (حداقل ۴ کاراکتر)</string>
+    <string name="cloud_web_pin_random">تولید رمز ۶ رقمی تصادفی</string>
+    <string name="cloud_web_pin_save_sync">ذخیره و همگام‌سازی</string>
+    <string name="cloud_web_pin_saved_synced">رمز وب روی کلادفلر تنظیم شد</string>
+    <string name="cloud_web_pin_saved_pending">رمز ذخیره شد — در همگام‌سازی بعدی اعمال می‌شود</string>
     <string name="cloud_auto_sync_toggle">همگام‌سازی خودکار هر ۳۰ دقیقه</string>
     <string name="cloud_share_family_title">اشتراک‌گذاری با خانواده (QR و کد)</string>
     <string name="cloud_share_family_desc">اتصال گوشی‌های دیگر فقط با یک کد</string>

@@ -103,6 +103,16 @@
     <string name="cloud_copy_web_link_title">Copy Web Login Link</string>
     <string name="cloud_copy_web_link_desc">Open on any PC without typing the long token</string>
     <string name="cloud_web_link_copied">Web login link copied</string>
+    <string name="cloud_web_pin_title">Web Login PIN</string>
+    <string name="cloud_web_pin_pending_gen">Tap Sync to generate</string>
+    <string name="cloud_web_pin_sync_needed">Pending sync</string>
+    <string name="cloud_web_pin_copied">Web PIN copied</string>
+    <string name="cloud_web_pin_dialog_desc">Use this short PIN to sign in on any computer browser. Changing it syncs to Cloudflare automatically.</string>
+    <string name="cloud_web_pin_input_label">PIN / Password (min 4 chars)</string>
+    <string name="cloud_web_pin_random">Generate random 6-digit PIN</string>
+    <string name="cloud_web_pin_save_sync">Save &amp; Sync</string>
+    <string name="cloud_web_pin_saved_synced">Web PIN updated on Cloudflare</string>
+    <string name="cloud_web_pin_saved_pending">Web PIN saved — will update on next sync</string>
     <string name="cloud_auto_sync_toggle">Auto sync every 30 min</string>
     <string name="cloud_share_family_title">Share with Family (QR &amp; Code)</string>
     <string name="cloud_share_family_desc">Connect other phones with one tap</string>

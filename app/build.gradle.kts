@@ -14,8 +14,8 @@ android {
     applicationId = "com.mytasks.ai"
     minSdk = 24
     targetSdk = 35
-    versionCode = 14
-    versionName = "1.3.4"
+    versionCode = 15
+    versionName = "1.3.5"
 
     val cfOAuthClientId = System.getenv("CLOUDFLARE_OAUTH_CLIENT_ID") ?: ""
     buildConfigField("String", "CLOUDFLARE_OAUTH_CLIENT_ID", "\"$cfOAuthClientId\"")
